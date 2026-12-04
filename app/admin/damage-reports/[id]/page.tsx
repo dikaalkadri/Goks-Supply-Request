@@ -97,11 +97,7 @@ export default function AdminDamageReportDetailPage({ params }: { params: Promis
                     <dt className="text-xs text-gray-400">Barang</dt>
                     <dd className="font-semibold text-gray-900">{report.item_name}</dd>
                   </div>
-                  <div>
-                    <dt className="text-xs text-gray-400">Jumlah Rusak</dt>
-                    <dd className="font-semibold text-gray-900">{Number(report.qty)} {report.unit}</dd>
-                  </div>
-                  <div>
+                  <div className="col-span-2">
                     <dt className="text-xs text-gray-400">Pelapor</dt>
                     <dd className="text-gray-900">{report.reporter_name}</dd>
                   </div>

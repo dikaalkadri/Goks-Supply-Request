@@ -134,7 +134,7 @@ function HistoryList() {
                       <span className="text-xs text-gray-500">{formatDateShort(r.created_at)} {formatTime(r.created_at)}</span>
                     </div>
                     <p className="text-sm font-semibold text-gray-900 mt-1 truncate">
-                      {r.item_name} <span className="font-normal text-gray-500">· {Number(r.qty)} {r.unit}</span>
+                      {r.item_name}
                     </p>
                     <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{r.description}</p>
                     <div className="flex items-center gap-2 mt-1.5 text-[11px] text-gray-400">

@@ -220,7 +220,7 @@ export default function AdminDamageReportsPage() {
                     <DamageStatusBadge status={r.status} />
                   </div>
                   <p className="text-sm font-medium text-gray-900">{r.outlet?.name}</p>
-                  <p className="text-sm text-gray-700">{r.item_name} · <span className="font-semibold">{Number(r.qty)} {r.unit}</span></p>
+                  <p className="text-sm text-gray-700">{r.item_name}</p>
                   <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{r.description}</p>
                 </div>
               ))}
@@ -236,7 +236,6 @@ export default function AdminDamageReportsPage() {
                       <th className={cn(adminTh, 'text-left')}>Tanggal</th>
                       <th className={cn(adminTh, 'text-left')}>Outlet</th>
                       <th className={cn(adminTh, 'text-left')}>Barang</th>
-                      <th className={cn(adminTh, 'text-right')}>Jumlah</th>
                       <th className={cn(adminTh, 'text-left')}>Keterangan</th>
                       <th className={cn(adminTh, 'text-center')}>Foto</th>
                       <th className={cn(adminTh, 'text-center')}>Status</th>
@@ -256,7 +255,6 @@ export default function AdminDamageReportsPage() {
                         <td className="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">{formatDateShort(r.created_at)}<br />{formatTime(r.created_at)}</td>
                         <td className="px-4 py-3 font-medium text-gray-900">{r.outlet?.name ?? '-'}</td>
                         <td className="px-4 py-3 text-gray-800">{r.item_name}</td>
-                        <td className="px-4 py-3 text-right font-semibold text-gray-800 whitespace-nowrap">{Number(r.qty)} {r.unit}</td>
                         <td className="px-4 py-3 text-gray-500 max-w-xs"><span className="line-clamp-2">{r.description}</span></td>
                         <td className="px-4 py-3 text-center text-gray-500">
                           <span className="inline-flex items-center gap-1 text-xs"><Camera className="h-3.5 w-3.5" />{r.damage_report_photos?.length ?? 0}</span>

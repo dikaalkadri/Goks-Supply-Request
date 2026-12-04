@@ -231,9 +231,9 @@ export interface DamageReport {
   outlet_id: string;
   reporter_name: string;
   item_id: string | null;
-  item_name: string;
-  unit: string;
-  qty: number;
+  item_name: string;                 // typed by the crew
+  unit: string | null;               // unused (legacy)
+  qty: number | null;                // unused (legacy)
   description: string;
   status: DamageReportStatus;
   admin_note: string | null;

@@ -79,13 +79,9 @@ function Detail({ id }: { id: string }) {
             )}
 
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <div className="col-span-2 sm:col-span-1">
+              <div>
                 <dt className="text-xs text-gray-400">Barang</dt>
                 <dd className="font-semibold text-gray-900">{report.item_name}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-gray-400">Jumlah Rusak</dt>
-                <dd className="font-semibold text-gray-900">{Number(report.qty)} {report.unit}</dd>
               </div>
               <div>
                 <dt className="text-xs text-gray-400">Pelapor</dt>

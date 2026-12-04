@@ -203,10 +203,10 @@ CREATE TABLE IF NOT EXISTS damage_reports (
   report_code    TEXT NOT NULL UNIQUE,
   outlet_id      UUID NOT NULL REFERENCES outlets(id),
   reporter_name  TEXT NOT NULL,
-  item_id        UUID REFERENCES items(id) ON DELETE SET NULL,
-  item_name      TEXT NOT NULL,
-  unit           TEXT NOT NULL,
-  qty            NUMERIC(10,2) NOT NULL CHECK (qty > 0),
+  item_id        UUID REFERENCES items(id) ON DELETE SET NULL, -- unused
+  item_name      TEXT NOT NULL,                                -- diketik crew
+  unit           TEXT,                                         -- unused
+  qty            NUMERIC(10,2) CHECK (qty > 0),                -- unused
   description    TEXT NOT NULL,
   status         TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending','processing','completed','rejected')),

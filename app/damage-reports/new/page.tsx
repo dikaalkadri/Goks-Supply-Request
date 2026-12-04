@@ -7,12 +7,10 @@ import toast from 'react-hot-toast';
 import OutletShell from '@/components/damage/OutletShell';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
-import SearchableSelect from '@/components/ui/SearchableSelect';
 import { compressConditionPhoto, validateImageFile } from '@/lib/utils/image-compress';
 import { DAMAGE_MAX_PHOTOS } from '@/lib/damage-reports/shared';
 import NotifyPrompt from '@/components/pwa/NotifyPrompt';
 import { syncPushSubscription } from '@/lib/push/client';
-import type { Item } from '@/types';
 
 const REPORTER_KEY = 'damage_reporter_name';
 
@@ -22,13 +20,11 @@ interface PickedPhoto {
   preview: string; // object URL
 }
 
-type Errors = Partial<Record<'reporter' | 'item' | 'qty' | 'description' | 'photos', string>>;
+type Errors = Partial<Record<'reporter' | 'item' | 'description' | 'photos', string>>;
 
 export default function NewDamageReportPage() {
-  const [items, setItems] = useState<Item[]>([]);
   const [reporter, setReporter] = useState('');
-  const [itemId, setItemId] = useState('');
-  const [qty, setQty] = useState('');
+  const [itemName, setItemName] = useState('');
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [compressing, setCompressing] = useState(false);
@@ -40,13 +36,10 @@ export default function NewDamageReportPage() {
   useEffect(() => { photosRef.current = photos; }, [photos]);
 
   useEffect(() => {
-    fetch('/api/items').then((r) => r.json()).then((d) => setItems(d.data ?? [])).catch(() => setItems([]));
     try { setReporter(localStorage.getItem(REPORTER_KEY) ?? ''); } catch { /* ignore */ }
     // Free preview URLs on unmount
     return () => photosRef.current.forEach((p) => URL.revokeObjectURL(p.preview));
   }, []);
-
-  const selectedItem = items.find((i) => i.id === itemId);
 
   const addPhotos = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -85,8 +78,7 @@ export default function NewDamageReportPage() {
   const validate = (): boolean => {
     const e: Errors = {};
     if (!reporter.trim()) e.reporter = 'Nama pelapor wajib diisi.';
-    if (!itemId) e.item = 'Pilih barang dari master barang.';
-    if (!qty || Number(qty) <= 0) e.qty = 'Jumlah harus lebih dari 0.';
+    if (!itemName.trim()) e.item = 'Nama barang wajib diisi.';
     if (!description.trim()) e.description = 'Keterangan / kronologi wajib diisi.';
     if (photos.length === 0) e.photos = 'Lampirkan minimal satu foto bukti.';
     setErrors(e);
@@ -125,8 +117,7 @@ export default function NewDamageReportPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           reporter_name: reporter.trim(),
-          item_id: itemId,
-          qty: Number(qty),
+          item_name: itemName.trim(),
           description: description.trim(),
           photo_paths: paths,
         }),
@@ -150,8 +141,7 @@ export default function NewDamageReportPage() {
   const resetForm = () => {
     photos.forEach((p) => URL.revokeObjectURL(p.preview));
     setPhotos([]);
-    setItemId('');
-    setQty('');
+    setItemName('');
     setDescription('');
     setErrors({});
     setCreated(null);
@@ -194,38 +184,15 @@ export default function NewDamageReportPage() {
               error={errors.reporter}
             />
 
-            <SearchableSelect
+            <Input
               label="Nama Barang"
               required
-              placeholder="Pilih barang dari master barang"
-              options={items.map((i) => ({ value: i.id, label: i.name, sub: [i.unit, i.category].filter(Boolean).join(' · ') }))}
-              value={itemId}
-              onChange={(v) => { setItemId(v); setErrors((x) => ({ ...x, item: undefined })); }}
+              placeholder="Contoh: Gelas plastik 16oz"
+              value={itemName}
+              maxLength={150}
+              onChange={(e) => { setItemName(e.target.value); setErrors((x) => ({ ...x, item: undefined })); }}
               error={errors.item}
             />
-
-            <div>
-              <label htmlFor="qty" className="block text-sm font-semibold text-gray-700 mb-1.5">
-                Jumlah Rusak<span className="text-red-500 ml-1">*</span>
-              </label>
-              <div className="flex items-stretch gap-2">
-                <input
-                  id="qty"
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step="any"
-                  placeholder="0"
-                  value={qty}
-                  onChange={(e) => { setQty(e.target.value); setErrors((x) => ({ ...x, qty: undefined })); }}
-                  className={`flex-1 min-w-0 px-4 py-3 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent ${errors.qty ? 'border-red-400 bg-red-50' : 'border-gray-200'}`}
-                />
-                <span className="px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 text-sm text-gray-600 min-w-[5rem] text-center">
-                  {selectedItem?.unit ?? 'satuan'}
-                </span>
-              </div>
-              {errors.qty && <p className="mt-1.5 text-xs text-red-600 font-medium">{errors.qty}</p>}
-            </div>
 
             <div>
               <label htmlFor="description" className="block text-sm font-semibold text-gray-700 mb-1.5">

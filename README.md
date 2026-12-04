@@ -147,7 +147,7 @@ proxy.ts                    Proteksi route admin
 | `request_logs` | Riwayat perubahan (dibuat/diubah/dihapus, oleh siapa, apa yang berubah). |
 | `outlet_users` | Akun login outlet (hash bcrypt, status aktif, kunci login, versi sesi). |
 | `push_subscriptions`, `push_follows` | Perangkat yang berlangganan notifikasi & permintaan yang diikutinya. |
-| `damage_reports` | Laporan Kerusakan Barang (terpisah dari `requests`): kode `LKB-YYMMDD-XXX`, outlet, pelapor, barang (dari master), jumlah, kronologi, status, catatan admin terakhir. |
+| `damage_reports` | Laporan Kerusakan Barang (terpisah dari `requests`): kode `LKB-YYMMDD-XXX`, outlet, pelapor, nama barang (diketik manual), kronologi, status, catatan admin terakhir. |
 | `damage_report_photos`, `damage_report_logs` | Foto bukti kerusakan (maks. 3) & riwayat tindak lanjut (dibuat, ganti status, catatan admin). |
 | `staff_users` | Akun staff: role `warehouse` (admin) / `spv`, hash PIN, status aktif, kunci login, versi sesi. |
 | `settings` | Hash PIN admin lama (hanya dipakai migrasi untuk membuat akun `warehouse` pertama). |
@@ -179,9 +179,10 @@ proxy.ts                    Proteksi route admin
       | 9 | `migration_outlet_sort_order.sql` | Urutan outlet |
       | 10 | `migration_push_notifications.sql` | Notifikasi push |
       | 11 | `migration_damage_reports.sql` | Laporan Kerusakan Barang |
-      | 12 | `migration_staff_users.sql` | Akun warehouse/SPV (akun `warehouse` dibuat dengan PIN admin lama) |
+      | 12 | `migration_damage_reports_no_qty.sql` | Laporan kerusakan: nama barang manual, tanpa jumlah |
+      | 13 | `migration_staff_users.sql` | Akun warehouse/SPV (akun `warehouse` dibuat dengan PIN admin lama) |
 
-      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–12 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
+      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–13 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
    4. `database/seed.sql` — contoh outlet, master barang, dan PIN admin default; atau `seed_outlets.sql` untuk daftar outlet Goks! yang sebenarnya.
 3. Di **Storage**, buat dua bucket **Public**: `request-condition-photos` dan `request-receipts`.
 
