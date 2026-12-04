@@ -1,18 +1,8 @@
 import bcrypt from 'bcryptjs';
-import { createAdminClient } from '@/lib/supabase/server';
 
-export async function verifyAdminPin(pin: string): Promise<boolean> {
-  const supabase = await createAdminClient();
-  const { data, error } = await supabase
-    .from('settings')
-    .select('value')
-    .eq('key', 'admin_pin_hash')
-    .single();
-
-  if (error || !data) return false;
-
-  return bcrypt.compare(pin, data.value);
-}
+/** PIN for staff accounts (warehouse/spv): digits only. */
+export const PIN_RE = /^\d{4,12}$/;
+export const PIN_RULE = 'PIN harus 4–12 digit angka.';
 
 export async function hashPin(pin: string): Promise<string> {
   return bcrypt.hash(pin, 12);

@@ -39,8 +39,8 @@ export default function AdminSettingsPage() {
       toast.error('PIN baru dan konfirmasi PIN tidak cocok.');
       return;
     }
-    if (newPin.length < 4) {
-      toast.error('PIN baru minimal 4 karakter.');
+    if (!/^\d{4,12}$/.test(newPin)) {
+      toast.error('PIN harus 4–12 digit angka.');
       return;
     }
 
@@ -70,7 +70,7 @@ export default function AdminSettingsPage() {
       <AdminPage title="Pengaturan" subtitle="Konfigurasi sistem admin.">
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 max-w-2xl">
           <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-            <Lock className="h-5 w-5 text-gray-400" /> Ganti PIN Admin
+            <Lock className="h-5 w-5 text-gray-400" /> Ganti PIN Akun Saya
           </h2>
           <form onSubmit={handleUpdatePin} className="space-y-4 max-w-sm">
             <Input
@@ -87,7 +87,8 @@ export default function AdminSettingsPage() {
               required
               value={newPin}
               onChange={e => setNewPin(e.target.value)}
-              placeholder="Minimal 4 karakter"
+              placeholder="4–12 digit angka"
+              inputMode="numeric"
             />
             <Input
               type="password"

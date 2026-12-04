@@ -29,8 +29,11 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 |---|---|---|
 | **Crew (publik)** | Tanpa login | Mengajukan permintaan, melihat **semua** permintaan dari semua outlet, mengunggah foto barang & nota. |
 | **Outlet (user)** | `/login` dengan username & password outlet | Sama seperti publik, tetapi daftar & detail permintaan **hanya untuk outletnya sendiri**, dan pilihan outlet di form terkunci. |
-| **Admin** | `/admin` dengan PIN | Seluruh panel admin: memproses permintaan, master data, akun outlet, laporan. |
+| **Warehouse (admin)** | Halaman utama `/` dengan username + PIN | Seluruh panel admin: memproses permintaan, laporan kerusakan, master data, akun. |
+| **SPV** | Halaman utama `/` dengan username + PIN | Dashboard SPV (`/spv`). Saat ini placeholder; akan diganti dashboard KPI SPV. |
 
+> Semua role login di **satu halaman** (`/`); sistem mengarahkan sesuai role: crew → `/requests`, warehouse → `/admin/dashboard`, spv → `/spv`. Username unik lintas akun crew dan staff.
+>
 > Login outlet bersifat **opsional**. Sistem tetap berjalan penuh dalam mode publik; login hanya membatasi tampilan ke outlet yang bersangkutan.
 
 ---
@@ -61,7 +64,8 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 | **Master Barang** | CRUD barang (nama, satuan, kategori, aktif/nonaktif). |
 | **Outlet** | CRUD outlet, **atur urutan dengan tekan-tahan lalu geser** (drag & drop). Urutan ini dipakai di semua dropdown outlet. |
 | **Akun Outlet** | Kelola akun login outlet: tambah, buat akun semua outlet sekaligus, ubah username/password, reset password, aktif/nonaktif, buka kunci, hapus. |
-| **Pengaturan** | Ganti PIN admin. |
+| **Akun Admin & SPV** | Kelola akun staff (role Warehouse/SPV): tambah, ubah, ganti PIN, aktif/nonaktif, buka kunci, hapus. Minimal selalu ada satu warehouse aktif. |
+| **Pengaturan** | Ganti PIN akun yang sedang login. |
 
 Semua tabel/daftar diberi **nomor urut**; pada daftar berhalaman, nomor berlanjut antarhalaman.
 
@@ -96,7 +100,7 @@ Next.js Route Handlers  (app/api/**)  ──►  Supabase Postgres  (tabel + RLS
 
 - Semua akses data lewat **API route di server**. Operasi sensitif memakai **service role** (`createAdminClient`), sehingga RLS di database cukup memblokir akses langsung dari browser.
 - File diunggah langsung dari browser ke Supabase Storage memakai **signed upload URL** dari server.
-- `proxy.ts` (pengganti middleware di Next 16) melindungi `/admin/*` dan `/api/admin/*`.
+- `proxy.ts` (pengganti middleware di Next 16) melindungi `/admin/*` dan `/api/admin/*` (role warehouse) serta `/spv` (role spv).
 
 ### Struktur folder
 
@@ -145,7 +149,8 @@ proxy.ts                    Proteksi route admin
 | `push_subscriptions`, `push_follows` | Perangkat yang berlangganan notifikasi & permintaan yang diikutinya. |
 | `damage_reports` | Laporan Kerusakan Barang (terpisah dari `requests`): kode `LKB-YYMMDD-XXX`, outlet, pelapor, barang (dari master), jumlah, kronologi, status, catatan admin terakhir. |
 | `damage_report_photos`, `damage_report_logs` | Foto bukti kerusakan (maks. 3) & riwayat tindak lanjut (dibuat, ganti status, catatan admin). |
-| `settings` | Hash PIN admin. |
+| `staff_users` | Akun staff: role `warehouse` (admin) / `spv`, hash PIN, status aktif, kunci login, versi sesi. |
+| `settings` | Hash PIN admin lama (hanya dipakai migrasi untuk membuat akun `warehouse` pertama). |
 
 **Storage buckets** (public): `request-condition-photos` (foto barang; foto bukti kerusakan di folder `damage-reports/`) dan `request-receipts` (nota).
 
@@ -174,8 +179,9 @@ proxy.ts                    Proteksi route admin
       | 9 | `migration_outlet_sort_order.sql` | Urutan outlet |
       | 10 | `migration_push_notifications.sql` | Notifikasi push |
       | 11 | `migration_damage_reports.sql` | Laporan Kerusakan Barang |
+      | 12 | `migration_staff_users.sql` | Akun warehouse/SPV (akun `warehouse` dibuat dengan PIN admin lama) |
 
-      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–11 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
+      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–12 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
    4. `database/seed.sql` — contoh outlet, master barang, dan PIN admin default; atau `seed_outlets.sql` untuk daftar outlet Goks! yang sebenarnya.
 3. Di **Storage**, buat dua bucket **Public**: `request-condition-photos` dan `request-receipts`.
 
@@ -253,7 +259,7 @@ Syarat & batasan:
 ## Pemeliharaan (Maintenance)
 
 ### Admin
-- URL: `/admin`. **PIN default `123456` — segera ganti** di **Pengaturan**.
+- Login di halaman utama `/` dengan username **`warehouse`** + PIN. Instalasi baru: **PIN default `123456` — segera ganti** di **Pengaturan**. Database lama: PIN sama dengan PIN admin sebelumnya.
 
 ### Akun outlet (menu **Akun Outlet**)
 - Username awal = nama outlet tanpa nomor urut (`01. TAPLAU` → `TAPLAU`), password awal **`12345678`**.

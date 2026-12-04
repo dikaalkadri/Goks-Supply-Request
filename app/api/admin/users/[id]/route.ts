@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { hashPin } from '@/lib/auth/pin';
+import { isUsernameTaken } from '@/lib/auth/username';
 import { DEFAULT_OUTLET_PASSWORD } from '@/lib/auth/outlet-session';
 
 // PATCH: { username?, password?, reset_password?: true, is_active?, unlock?: true }
@@ -30,6 +31,9 @@ export async function PATCH(
     const username = String(body.username).trim();
     if (!username) return NextResponse.json({ error: 'Username wajib diisi.' }, { status: 400 });
     if (username.length > 100) return NextResponse.json({ error: 'Username terlalu panjang.' }, { status: 400 });
+    if (await isUsernameTaken(supabase, username, { table: 'outlet_users', id })) {
+      return NextResponse.json({ error: 'Username sudah dipakai akun lain (crew atau staff).' }, { status: 409 });
+    }
     update.username = username;
   }
 

@@ -31,4 +31,9 @@ INSERT INTO settings (key, value) VALUES
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
 
 -- Catatan: Hash di atas adalah bcrypt dari "123456"
--- Segera ganti PIN setelah pertama kali login via /admin/settings
+
+-- AKUN ADMIN WAREHOUSE DEFAULT: username "warehouse", PIN 123456
+-- Login di halaman utama (/). Segera ganti PIN via Admin > Pengaturan.
+INSERT INTO staff_users (username, name, role, pin_hash)
+SELECT 'warehouse', 'Warehouse', 'warehouse', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewdBpj2QMmfCTZFa'
+WHERE NOT EXISTS (SELECT 1 FROM staff_users WHERE role = 'warehouse');

@@ -243,3 +243,28 @@ CREATE INDEX IF NOT EXISTS idx_damage_report_logs_rep    ON damage_report_logs(r
 CREATE TRIGGER trg_damage_reports_updated_at
   BEFORE UPDATE ON damage_reports
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+-- ============================================================
+-- TABLE: staff_users (akun warehouse = admin, spv = dashboard SPV)
+-- Login di halaman utama dengan username + PIN. Akun crew ada di outlet_users.
+-- Akun warehouse pertama dibuat oleh seed.sql / migration_staff_users.sql.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS staff_users (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  username         TEXT NOT NULL,
+  name             TEXT NOT NULL,
+  role             TEXT NOT NULL CHECK (role IN ('warehouse','spv')),
+  pin_hash         TEXT NOT NULL,
+  is_active        BOOLEAN NOT NULL DEFAULT true,
+  session_version  INTEGER NOT NULL DEFAULT 1,
+  failed_attempts  INTEGER NOT NULL DEFAULT 0,
+  locked_until     TIMESTAMPTZ,
+  last_login_at    TIMESTAMPTZ,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_users_username ON staff_users (lower(username));
+
+CREATE TRIGGER trg_staff_users_updated_at
+  BEFORE UPDATE ON staff_users
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();

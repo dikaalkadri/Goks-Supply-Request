@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isUsernameTaken } from '@/lib/auth/username';
 import { createAdminClient } from '@/lib/supabase/server';
 import { hashPin } from '@/lib/auth/pin';
 import { fetchOutletsOrdered } from '@/lib/utils/outlet-order';
@@ -46,9 +47,10 @@ export async function POST(req: NextRequest) {
   const supabase = await createAdminClient();
 
   if (body.generate_missing) {
-    const [usersRes, outletsRes] = await Promise.all([
+    const [usersRes, outletsRes, staffRes] = await Promise.all([
       supabase.from('outlet_users').select('outlet_id, username'),
       supabase.from('outlets').select('id, name'),
+      supabase.from('staff_users').select('username'), // usernames are shared with staff
     ]);
     if (isMissingTableError(usersRes.error)) {
       return NextResponse.json({ error: MIGRATION_MSG }, { status: 503 });
@@ -58,7 +60,9 @@ export async function POST(req: NextRequest) {
     }
 
     const takenOutlets = new Set((usersRes.data ?? []).map((u) => u.outlet_id));
-    const takenNames = new Set((usersRes.data ?? []).map((u) => u.username.toLowerCase()));
+    const takenNames = new Set(
+      [...(usersRes.data ?? []), ...(staffRes.data ?? [])].map((u) => u.username.toLowerCase())
+    );
     const missing = (outletsRes.data ?? []).filter(
       (o) => !takenOutlets.has(o.id) && !takenNames.has(defaultOutletUsername(o.name).toLowerCase())
     );
@@ -83,6 +87,9 @@ export async function POST(req: NextRequest) {
   if (!outlet) return NextResponse.json({ error: 'Outlet tidak ditemukan.' }, { status: 404 });
 
   const finalUsername = username?.trim() || defaultOutletUsername(outlet.name);
+  if (await isUsernameTaken(supabase, finalUsername)) {
+    return NextResponse.json({ error: 'Username sudah dipakai akun lain (crew atau staff).' }, { status: 409 });
+  }
   const { data, error } = await supabase
     .from('outlet_users')
     .insert({

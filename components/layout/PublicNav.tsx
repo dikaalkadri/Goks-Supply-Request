@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Shield, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import { useOutletSession, resetOutletSessionCache } from '@/lib/auth/use-outlet-session';
 import NotificationBell from '@/components/pwa/NotificationBell';
@@ -35,7 +35,7 @@ export default function PublicNav() {
           {/* Account actions (main menu lives in PublicMenuCards) */}
           <div className="flex items-center gap-1">
             {/* Logged in: outlet menu (notifications + logout), no Admin link.
-                Public: bell, login and Admin link. */}
+                Public: bell and login link. */}
             {!loading && (session ? (
               <OutletMenu outletName={session.outlet_name} onLogout={handleLogout} />
             ) : (
@@ -52,13 +52,6 @@ export default function PublicNav() {
                 >
                   <LogIn className="h-4 w-4" />
                   <span className="hidden sm:inline">Masuk</span>
-                </Link>
-                <Link
-                  href="/admin"
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-gray-400 hover:text-gray-600 hover:bg-gray-50 transition-colors ml-1 border border-gray-200"
-                >
-                  <Shield className="h-4 w-4" />
-                  <span className="hidden sm:inline">Admin</span>
                 </Link>
               </>
             ))}

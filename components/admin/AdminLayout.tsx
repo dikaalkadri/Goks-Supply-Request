@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, FileText, Package, Building2,
-  Settings, LogOut, Menu, X, ShoppingCart, BarChart2, Users, ClipboardList, PackageX
+  Settings, LogOut, Menu, X, ShoppingCart, Users, ClipboardList, PackageX, UserCog
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import AdminNotificationBell from '@/components/admin/AdminNotificationBell';
@@ -18,6 +18,7 @@ const navItems = [
   { href: '/admin/items',            label: 'Master Barang',          icon: Package },
   { href: '/admin/outlets',          label: 'Outlet',                 icon: Building2 },
   { href: '/admin/users',            label: 'Akun Outlet',            icon: Users },
+  { href: '/admin/staff',            label: 'Akun Admin & SPV',       icon: UserCog },
   { href: '/admin/settings',         label: 'Pengaturan',             icon: Settings },
 ];
 
@@ -30,11 +31,19 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [me, setMe] = useState<{ name: string; username: string } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => setMe(d.staff ?? null))
+      .catch(() => {});
+  }, []);
 
   const handleLogout = async () => {
     setLoggingOut(true);
-    await fetch('/api/admin/logout', { method: 'POST' });
-    router.push('/admin');
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.push('/');
   };
 
   return (
@@ -48,7 +57,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
             </div>
             <div>
               <p className="font-bold text-sm leading-tight">Goks! Supply Request</p>
-              <p className="text-xs text-gray-400">Admin Panel</p>
+              <p className="text-xs text-gray-400 truncate">{me ? `${me.name} · Warehouse` : 'Admin Panel'}</p>
             </div>
           </div>
         </div>

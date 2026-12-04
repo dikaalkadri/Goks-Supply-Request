@@ -1,13 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Store, Shield } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import InstallBanner from '@/components/pwa/InstallBanner';
-import { useOutletSession, resetOutletSessionCache } from '@/lib/auth/use-outlet-session';
+import { resetOutletSessionCache } from '@/lib/auth/use-outlet-session';
 
 export default function RootHomePage() {
   const router = useRouter();
@@ -15,19 +14,28 @@ export default function RootHomePage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const { session, loading: sessionLoading } = useOutletSession();
-
-  // If already logged in, redirect to requests
+  // Already logged in (any role): go to that role's home page
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [home, setHome] = useState<string | null>(null);
   useEffect(() => {
-    if (!sessionLoading && session) {
-      router.replace('/requests');
-    }
-  }, [session, sessionLoading, router]);
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => {
+        const target = d.staff?.home ?? (d.data ? '/requests' : null);
+        if (target) {
+          setHome(target);
+          router.replace(target);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setSessionLoading(false));
+  }, [router]);
+  const session = home;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) {
-      setError('Username dan password wajib diisi.');
+      setError('Username dan password/PIN wajib diisi.');
       return;
     }
     setLoading(true);
@@ -45,7 +53,8 @@ export default function RootHomePage() {
         return;
       }
       resetOutletSessionCache();
-      window.location.href = '/requests';
+      // Crew -> /requests, warehouse -> /admin/dashboard, spv -> /spv
+      window.location.href = data.data?.redirect ?? '/requests';
     } catch {
       setError('Terjadi kesalahan. Silakan coba lagi.');
       setLoading(false);
@@ -75,13 +84,6 @@ export default function RootHomePage() {
             </div>
             <span className="font-bold text-gray-900 text-sm">Goks! Supply Request</span>
           </div>
-          <Link
-            href="/admin"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors border border-gray-200"
-          >
-            <Shield className="h-3.5 w-3.5" />
-            <span>Admin PIN</span>
-          </Link>
         </div>
       </header>
       <InstallBanner />
@@ -90,17 +92,17 @@ export default function RootHomePage() {
       <main className="max-w-sm w-full mx-auto px-4 py-12 flex-1 flex flex-col justify-center">
         <div className="text-center mb-6">
           <div className="w-16 h-16 bg-primary-100 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-sm border border-primary-200/60">
-            <Store className="h-8 w-8 text-primary-700" />
+            <LogIn className="h-8 w-8 text-primary-700" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Masuk Outlet</h1>
-          <p className="text-sm text-gray-500 mt-1">Silakan masuk menggunakan akun outlet Anda.</p>
+          <h1 className="text-2xl font-bold text-gray-900">Masuk</h1>
+          <p className="text-sm text-gray-500 mt-1">Crew outlet, warehouse, dan SPV masuk di sini.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-4">
           <Input
             id="username"
-            label="Username Outlet"
-            placeholder="Contoh: TAPLAU"
+            label="Username"
+            placeholder="Contoh: TAPLAU atau warehouse"
             autoComplete="username"
             autoFocus
             value={username}
@@ -109,7 +111,7 @@ export default function RootHomePage() {
           <Input
             id="password"
             type="password"
-            label="Password"
+            label="Password / PIN"
             placeholder="••••••••"
             autoComplete="current-password"
             value={password}
@@ -119,7 +121,7 @@ export default function RootHomePage() {
           {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
 
           <Button type="submit" variant="primary" fullWidth size="lg" loading={loading} className="shadow-lg shadow-primary-200">
-            {loading ? 'Memeriksa...' : 'Masuk ke Dashboard'}
+            {loading ? 'Memeriksa...' : 'Masuk'}
           </Button>
         </form>
       </main>
