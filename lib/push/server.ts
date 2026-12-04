@@ -114,7 +114,7 @@ export async function notifyRequestFollowers(
  * Never throws.
  */
 export async function notifyAdmins(
-  message: { title: string; body: string; url: string }
+  message: { title: string; body: string; url: string; tag?: string }
 ): Promise<void> {
   if (!isPushConfigured()) return;
   try {
@@ -124,7 +124,7 @@ export async function notifyAdmins(
       .select('id, endpoint, p256dh, auth')
       .eq('is_admin', true);
     if (error || !subs?.length) return;
-    await sendToSubscriptions(supabase, subs, { ...message, tag: 'new-request' });
+    await sendToSubscriptions(supabase, subs, { tag: 'new-request', ...message });
   } catch (e) {
     console.warn('notifyAdmins skipped:', e);
   }
@@ -141,6 +141,27 @@ export function notifyNewRequest(
     body: `${outletName} mengajukan permintaan barang.`,
     url: `/admin/requests/${requestId}`,
   });
+}
+
+/**
+ * Push to every device logged in as this outlet. Never throws.
+ */
+export async function notifyOutlet(
+  outletId: string,
+  message: { title: string; body: string; url: string; tag?: string }
+): Promise<void> {
+  if (!isPushConfigured()) return;
+  try {
+    const supabase = await createAdminClient();
+    const { data: subs, error } = await supabase
+      .from('push_subscriptions')
+      .select('id, endpoint, p256dh, auth')
+      .eq('outlet_id', outletId);
+    if (error || !subs?.length) return;
+    await sendToSubscriptions(supabase, subs, message);
+  } catch (e) {
+    console.warn('notifyOutlet skipped:', e);
+  }
 }
 
 type Subscription = { id: string; endpoint: string; p256dh: string; auth: string };

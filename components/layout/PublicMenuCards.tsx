@@ -2,16 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ShoppingCart, ClipboardList } from 'lucide-react';
+import { ShoppingCart, ClipboardList, PackageX, History } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
 const menus = [
   { href: '/requests/new', label: 'Permintaan Barang', icon: ShoppingCart },
   { href: '/requests',     label: 'Daftar Permintaan', icon: ClipboardList },
+  { href: '/damage-reports/new', label: 'Laporan Kerusakan Barang', icon: PackageX },
+  { href: '/damage-reports',     label: 'Riwayat Laporan', icon: History },
 ];
 
 /**
- * Main menu for crew as two large cards (labels stay visible on phones).
+ * Main menu for crew as large cards (labels stay visible on phones).
  * `onCurrentClick` runs when the card of the current page is tapped, e.g. to
  * reset the request form from its success screen (same URL, so no navigation).
  */
@@ -25,7 +27,7 @@ export default function PublicMenuCards({
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Menu utama" className={cn('grid grid-cols-2 gap-3', className)}>
+    <nav aria-label="Menu utama" className={cn('grid grid-cols-2 lg:grid-cols-4 gap-3', className)}>
       {menus.map(({ href, label, icon: Icon }) => {
         const active = pathname === href;
         return (

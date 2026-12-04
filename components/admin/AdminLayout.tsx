@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, FileText, Package, Building2,
-  Settings, LogOut, Menu, X, ShoppingCart, BarChart2, Users, ClipboardList
+  Settings, LogOut, Menu, X, ShoppingCart, BarChart2, Users, ClipboardList, PackageX
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import AdminNotificationBell from '@/components/admin/AdminNotificationBell';
@@ -13,6 +13,7 @@ import AdminNotificationBell from '@/components/admin/AdminNotificationBell';
 const navItems = [
   { href: '/admin/dashboard',        label: 'Dashboard',              icon: LayoutDashboard },
   { href: '/admin/requests',         label: 'Permintaan',             icon: FileText },
+  { href: '/admin/damage-reports',   label: 'Laporan Kerusakan',      icon: PackageX },
   { href: '/admin/purchase-history', label: 'Riwayat Pembelian',      icon: ClipboardList },
   { href: '/admin/items',            label: 'Master Barang',          icon: Package },
   { href: '/admin/outlets',          label: 'Outlet',                 icon: Building2 },

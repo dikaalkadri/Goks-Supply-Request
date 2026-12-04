@@ -45,3 +45,12 @@ export function useOutletSession() {
 
   return state;
 }
+
+/** Like useOutletSession, but sends a logged-out visitor to the login page. */
+export function useRequireOutlet() {
+  const state = useOutletSession();
+  useEffect(() => {
+    if (!state.loading && !state.session) window.location.replace('/');
+  }, [state.loading, state.session]);
+  return state;
+}

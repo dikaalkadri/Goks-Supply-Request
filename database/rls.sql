@@ -14,6 +14,9 @@ ALTER TABLE request_logs     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE outlet_users     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE push_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE push_follows     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE damage_reports       ENABLE ROW LEVEL SECURITY; -- server only
+ALTER TABLE damage_report_photos ENABLE ROW LEVEL SECURITY; -- server only
+ALTER TABLE damage_report_logs   ENABLE ROW LEVEL SECURITY; -- server only
 
 -- ============================================================
 -- OUTLETS: public can read active, admin (service role) can ALL

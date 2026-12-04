@@ -200,3 +200,48 @@ export interface ExportRow {
   'Nota Item': string;
   Catatan: string;
 }
+
+// ============================================================
+// DAMAGE REPORTS (Laporan Kerusakan Barang) — terpisah dari requests
+// ============================================================
+
+export type DamageReportStatus = 'pending' | 'processing' | 'completed' | 'rejected';
+
+export interface DamageReportPhoto {
+  id: string;
+  report_id: string;
+  storage_path: string;
+  created_at: string;
+}
+
+export interface DamageReportLog {
+  id: string;
+  report_id: string;
+  action: 'created' | 'status' | 'note';
+  actor: 'user' | 'admin';
+  from_status: DamageReportStatus | null;
+  to_status: DamageReportStatus | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface DamageReport {
+  id: string;
+  report_code: string;
+  outlet_id: string;
+  reporter_name: string;
+  item_id: string | null;
+  item_name: string;
+  unit: string;
+  qty: number;
+  description: string;
+  status: DamageReportStatus;
+  admin_note: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+  // Joined
+  outlet?: Pick<Outlet, 'id' | 'name'>;
+  damage_report_photos?: DamageReportPhoto[];
+  damage_report_logs?: DamageReportLog[];
+}

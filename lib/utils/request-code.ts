@@ -1,4 +1,4 @@
-import { createServerClient } from '@/lib/supabase/server';
+import { createServerClient, createAdminClient } from '@/lib/supabase/server';
 import { getTodayYYMMDD } from '@/lib/utils/format';
 
 /**
@@ -7,26 +7,40 @@ import { getTodayYYMMDD } from '@/lib/utils/format';
  */
 export async function generateRequestCode(): Promise<string> {
   const supabase = await createServerClient();
-  const dateStr = getTodayYYMMDD();
-  const prefix = `REQ-${dateStr}-`;
+  return nextDailyCode(supabase, 'requests', 'request_code', 'REQ');
+}
 
-  // Find the highest sequence number for today
+/** Damage report code LKB-YYMMDD-XXX (table is server-only, so service role). */
+export async function generateDamageReportCode(): Promise<string> {
+  const supabase = await createAdminClient();
+  return nextDailyCode(supabase, 'damage_reports', 'report_code', 'LKB');
+}
+
+/**
+ * "<PREFIX>-YYMMDD-<seq>", where seq is the highest code today + 1. Two inserts
+ * at the same moment can pick the same code: callers retry on 23505.
+ */
+async function nextDailyCode(
+  supabase: Awaited<ReturnType<typeof createServerClient>>,
+  table: string,
+  column: string,
+  codePrefix: string
+): Promise<string> {
+  const prefix = `${codePrefix}-${getTodayYYMMDD()}-`;
+
   const { data } = await supabase
-    .from('requests')
-    .select('request_code')
-    .like('request_code', `${prefix}%`)
-    .order('request_code', { ascending: false })
+    .from(table)
+    .select(column)
+    .like(column, `${prefix}%`)
+    .order(column, { ascending: false })
     .limit(1);
 
   let nextSeq = 1;
-  if (data && data.length > 0) {
-    const lastCode = data[0].request_code;
+  const lastCode = (data?.[0] as Record<string, string> | undefined)?.[column];
+  if (lastCode) {
     const lastSeq = parseInt(lastCode.replace(prefix, ''), 10);
-    if (!isNaN(lastSeq)) {
-      nextSeq = lastSeq + 1;
-    }
+    if (!isNaN(lastSeq)) nextSeq = lastSeq + 1;
   }
 
-  const seqStr = String(nextSeq).padStart(3, '0');
-  return `${prefix}${seqStr}`;
+  return `${prefix}${String(nextSeq).padStart(3, '0')}`;
 }
