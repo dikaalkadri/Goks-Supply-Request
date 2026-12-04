@@ -4,7 +4,10 @@ import { createAdminClient } from '@/lib/supabase/server';
 import {
   setOutletSession, clearOutletSession, isMissingTableError, MAX_FAILED_ATTEMPTS, LOCK_MINUTES,
 } from '@/lib/auth/outlet-session';
-import { setStaffSession, clearAdminSession, STAFF_HOME, type StaffRole } from '@/lib/auth/admin-session';
+import {
+  setStaffSession, clearAdminSession, STAFF_HOME, type StaffRole,
+  isStaffTableMissing, LEGACY_ADMIN_ID, LEGACY_ADMIN_USERNAMES,
+} from '@/lib/auth/admin-session';
 import { exactUsernamePattern } from '@/lib/auth/username';
 
 const INVALID = 'Username atau password/PIN salah.';
@@ -52,11 +55,22 @@ export async function POST(req: NextRequest) {
   const pattern = exactUsernamePattern(username);
 
   // ---- Staff: warehouse (admin) / spv --------------------------------------
-  const { data: staff } = await supabase
+  const { data: staff, error: staffError } = await supabase
     .from('staff_users')
     .select('id, name, role, pin_hash, is_active, session_version, failed_attempts, locked_until')
     .ilike('username', pattern)
     .maybeSingle();
+
+  // Before migration_staff_users.sql: old admin PIN still works (see LEGACY_ADMIN_ID)
+  if (isStaffTableMissing(staffError) && LEGACY_ADMIN_USERNAMES.includes(username.trim().toLowerCase())) {
+    const { data: setting } = await supabase.from('settings').select('value').eq('key', 'admin_pin_hash').maybeSingle();
+    if (!setting || !(await bcrypt.compare(password, setting.value))) {
+      return NextResponse.json({ error: INVALID }, { status: 401 });
+    }
+    await clearOutletSession();
+    await setStaffSession({ id: LEGACY_ADMIN_ID, role: 'warehouse', session_version: 1 });
+    return NextResponse.json({ data: { role: 'warehouse', name: 'Admin', redirect: STAFF_HOME.warehouse } });
+  }
 
   if (staff) {
     const locked = lockedResponse(staff.locked_until);

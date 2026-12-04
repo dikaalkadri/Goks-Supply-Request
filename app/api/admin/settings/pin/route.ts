@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { createAdminClient } from '@/lib/supabase/server';
-import { getStaffSession, setStaffSession } from '@/lib/auth/admin-session';
+import { getStaffSession, setStaffSession, LEGACY_ADMIN_ID } from '@/lib/auth/admin-session';
 import { hashPin, PIN_RE, PIN_RULE } from '@/lib/auth/pin';
 
 // POST: change the PIN of the logged-in staff account { current_pin, new_pin }
@@ -14,6 +14,21 @@ export async function POST(req: NextRequest) {
   if (!new_pin || !PIN_RE.test(new_pin)) return NextResponse.json({ error: PIN_RULE }, { status: 400 });
 
   const supabase = await createAdminClient();
+
+  // Built-in admin before migration_staff_users.sql: the PIN lives in settings
+  if (session.id === LEGACY_ADMIN_ID) {
+    const { data: setting } = await supabase.from('settings').select('value').eq('key', 'admin_pin_hash').maybeSingle();
+    if (!setting || !current_pin || !(await bcrypt.compare(current_pin, setting.value))) {
+      return NextResponse.json({ error: 'PIN saat ini tidak valid.' }, { status: 401 });
+    }
+    const { error } = await supabase
+      .from('settings')
+      .update({ value: await hashPin(new_pin) })
+      .eq('key', 'admin_pin_hash');
+    if (error) return NextResponse.json({ error: 'Gagal memperbarui PIN.' }, { status: 500 });
+    return NextResponse.json({ success: true });
+  }
+
   const { data: user } = await supabase
     .from('staff_users')
     .select('id, role, pin_hash, session_version')

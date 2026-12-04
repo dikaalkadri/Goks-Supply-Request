@@ -15,6 +15,20 @@ export const STAFF_ROLE_LABEL: Record<StaffRole, string> = { warehouse: 'Warehou
 /** Landing page per role after login. */
 export const STAFF_HOME: Record<StaffRole, string> = { warehouse: '/admin/dashboard', spv: '/spv' };
 
+/**
+ * Fallback for databases where migration_staff_users.sql has not run yet:
+ * username "warehouse"/"admin" + the old admin PIN (settings.admin_pin_hash)
+ * logs in as this built-in warehouse account. It stops working as soon as the
+ * staff_users table exists (the migration copies the same PIN into it).
+ */
+export const LEGACY_ADMIN_ID = 'legacy';
+export const LEGACY_ADMIN_USERNAMES = ['warehouse', 'admin'];
+
+/** True when the error means the staff_users table doesn't exist yet. */
+export function isStaffTableMissing(error: { code?: string } | null): boolean {
+  return error?.code === '42P01' || error?.code === 'PGRST205';
+}
+
 export interface StaffToken {
   userId: string;
   role: StaffRole;
@@ -78,6 +92,14 @@ export async function getStaffSession(): Promise<StaffSession | null> {
     if (!token) return null;
 
     const supabase = await createAdminClient();
+
+    if (token.userId === LEGACY_ADMIN_ID) {
+      const { error } = await supabase.from('staff_users').select('id').limit(1);
+      return token.role === 'warehouse' && isStaffTableMissing(error)
+        ? { id: LEGACY_ADMIN_ID, username: 'warehouse', name: 'Admin', role: 'warehouse' }
+        : null;
+    }
+
     const { data, error } = await supabase
       .from('staff_users')
       .select('id, username, name, role, is_active, session_version')
