@@ -16,6 +16,12 @@ export async function generateDamageReportCode(): Promise<string> {
   return nextDailyCode(supabase, 'damage_reports', 'report_code', 'LKB');
 }
 
+/** Penerimaan barang kantor code TRM-YYMMDD-XXX (server-only table). */
+export async function generateReceivingCode(): Promise<string> {
+  const supabase = await createAdminClient();
+  return nextDailyCode(supabase, 'receivings', 'receipt_code', 'TRM');
+}
+
 /**
  * "<PREFIX>-YYMMDD-<seq>", where seq is the highest code today + 1. Two inserts
  * at the same moment can pick the same code: callers retry on 23505.

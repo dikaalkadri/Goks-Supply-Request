@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, FileText, Package, Building2,
-  Settings, LogOut, Menu, X, ShoppingCart, Users, ClipboardList, PackageX, UserCog
+  Settings, LogOut, Menu, X, ShoppingCart, Users, ClipboardList, PackageX, UserCog, PackageCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import AdminNotificationBell from '@/components/admin/AdminNotificationBell';
@@ -14,11 +14,12 @@ const navItems = [
   { href: '/admin/dashboard',        label: 'Dashboard',              icon: LayoutDashboard },
   { href: '/admin/requests',         label: 'Permintaan',             icon: FileText },
   { href: '/admin/damage-reports',   label: 'Laporan Kerusakan',      icon: PackageX },
+  { href: '/admin/receiving',        label: 'Penerimaan Kantor',      icon: PackageCheck },
   { href: '/admin/purchase-history', label: 'Riwayat Pembelian',      icon: ClipboardList },
   { href: '/admin/items',            label: 'Master Barang',          icon: Package },
   { href: '/admin/outlets',          label: 'Outlet',                 icon: Building2 },
   { href: '/admin/users',            label: 'Akun Outlet',            icon: Users },
-  { href: '/admin/staff',            label: 'Akun Admin & SPV',       icon: UserCog },
+  { href: '/admin/staff',            label: 'Akun Staff',             icon: UserCog },
   { href: '/admin/settings',         label: 'Pengaturan',             icon: Settings },
 ];
 
@@ -36,7 +37,11 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
   useEffect(() => {
     fetch('/api/auth/me', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => setMe(d.staff ?? null))
+      .then((d) => {
+        // An account still on its initial PIN must change it first
+        if (d.staff?.must_change_pin) window.location.replace('/change-pin');
+        else setMe(d.staff ?? null);
+      })
       .catch(() => {});
   }, []);
 

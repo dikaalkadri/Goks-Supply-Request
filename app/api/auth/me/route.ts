@@ -10,7 +10,7 @@ export async function GET() {
   return NextResponse.json(
     {
       data: session && { username: session.username, outlet_id: session.outlet_id, outlet_name: session.outlet_name },
-      staff: staff && { ...staff, home: STAFF_HOME[staff.role] },
+      staff: staff && { ...staff, must_change_pin: staff.mustChangePin, home: STAFF_HOME[staff.role] },
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );

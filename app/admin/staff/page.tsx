@@ -13,11 +13,12 @@ import { LoadingState, EmptyState } from '@/components/ui/States';
 import { cn } from '@/lib/utils/cn';
 import { formatDateTime } from '@/lib/utils/format';
 
-type Role = 'warehouse' | 'spv';
-const ROLE_LABEL: Record<Role, string> = { warehouse: 'Warehouse (Admin)', spv: 'SPV' };
+type Role = 'warehouse' | 'spv' | 'pic';
+const ROLE_LABEL: Record<Role, string> = { warehouse: 'Warehouse (Admin)', spv: 'SPV', pic: 'PIC Penerimaan' };
 const ROLE_STYLE: Record<Role, string> = {
   warehouse: 'bg-primary-50 text-primary-700 border-primary-200',
   spv: 'bg-sky-50 text-sky-700 border-sky-200',
+  pic: 'bg-emerald-50 text-emerald-700 border-emerald-200',
 };
 
 interface StaffUser {
@@ -26,6 +27,7 @@ interface StaffUser {
   name: string;
   role: Role;
   is_active: boolean;
+  must_change_pin?: boolean;
   locked_until: string | null;
   last_login_at: string | null;
 }
@@ -144,6 +146,7 @@ export default function AdminStaffPage() {
       <span className={cn('px-2 py-0.5 rounded-full text-xs font-semibold border', ROLE_STYLE[u.role])}>{ROLE_LABEL[u.role]}</span>
       {!u.is_active && <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-500">Nonaktif</span>}
       {isLocked(u) && <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 inline-flex items-center gap-1"><Lock className="h-3 w-3" />Terkunci</span>}
+      {u.must_change_pin && <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-50 text-orange-700">Belum ganti PIN</span>}
       {u.id === meId && <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-50 text-green-700">Anda</span>}
     </div>
   );
@@ -151,8 +154,8 @@ export default function AdminStaffPage() {
   return (
     <AdminLayout>
       <AdminPage
-        title="Akun Admin & SPV"
-        subtitle="Warehouse masuk ke panel admin, SPV ke dashboard SPV. Login di halaman utama dengan username + PIN."
+        title="Akun Staff"
+        subtitle="Atur hak akses lewat role: Warehouse → panel admin, SPV → dashboard SPV, PIC Penerimaan → penerimaan barang kantor. Semua login dengan username + PIN; PIN awal wajib diganti saat login pertama."
         actions={
           <Button size="sm" onClick={() => setForm({ mode: 'create', name: '', username: '', role: 'warehouse', pin: '' })}>
             <Plus className="h-4 w-4" /> Tambah Akun
@@ -213,7 +216,7 @@ export default function AdminStaffPage() {
             <Input label="Username" required value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="Contoh: warehouse2" hint="Dipakai untuk login. Tidak boleh sama dengan username outlet." />
             <div>
               <p className="block text-sm font-semibold text-gray-700 mb-1.5">Role<span className="text-red-500 ml-1">*</span></p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
                   <button
                     key={r}
@@ -231,7 +234,7 @@ export default function AdminStaffPage() {
               </div>
             </div>
             {form.mode === 'create' && (
-              <Input label="PIN" required type="password" inputMode="numeric" value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="4–12 digit angka" />
+              <Input label="PIN" required type="password" inputMode="numeric" value={form.pin} onChange={(e) => setForm({ ...form, pin: e.target.value })} placeholder="4–12 digit angka" hint="PIN awal; pemilik akun wajib menggantinya saat login pertama." />
             )}
             <div className="flex gap-2 pt-2">
               <Button type="button" variant="secondary" fullWidth onClick={() => setForm(null)}>Batal</Button>
@@ -243,7 +246,7 @@ export default function AdminStaffPage() {
 
       <Modal open={pinFor !== null} onClose={() => setPinFor(null)} title={`Ganti PIN ${pinFor?.username ?? ''}`} size="sm">
         <form onSubmit={submitPin} className="space-y-4">
-          <Input label="PIN Baru" required type="password" inputMode="numeric" value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="4–12 digit angka" hint="Akun ini akan otomatis keluar dari semua perangkat." />
+          <Input label="PIN Baru" required type="password" inputMode="numeric" value={newPin} onChange={(e) => setNewPin(e.target.value)} placeholder="4–12 digit angka" hint="Akun ini otomatis keluar dari semua perangkat dan wajib mengganti PIN saat login berikutnya." />
           <div className="flex gap-2">
             <Button type="button" variant="secondary" fullWidth onClick={() => setPinFor(null)}>Batal</Button>
             <Button type="submit" fullWidth loading={busy}>Simpan PIN</Button>

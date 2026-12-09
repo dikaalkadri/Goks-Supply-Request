@@ -3,17 +3,23 @@ import { NextRequest } from 'next/server';
 import { sign, verifySignature } from '@/lib/auth/signing';
 import { createAdminClient } from '@/lib/supabase/server';
 
-// Staff login (warehouse = admin panel, spv = SPV dashboard). Crew/outlet
-// sessions live in outlet-session.ts.
+// Staff login (warehouse = admin panel, spv = SPV dashboard, pic = Penerimaan
+// Barang Kantor). Crew/outlet sessions live in outlet-session.ts.
 
 const STAFF_SESSION_COOKIE = 'admin_session';
 const SESSION_MAX_AGE = 60 * 60 * 24; // 24 hours (seconds)
 
-export type StaffRole = 'warehouse' | 'spv';
-export const STAFF_ROLES: StaffRole[] = ['warehouse', 'spv'];
-export const STAFF_ROLE_LABEL: Record<StaffRole, string> = { warehouse: 'Warehouse (Admin)', spv: 'SPV' };
+export type StaffRole = 'warehouse' | 'spv' | 'pic';
+export const STAFF_ROLES: StaffRole[] = ['warehouse', 'spv', 'pic'];
+export const STAFF_ROLE_LABEL: Record<StaffRole, string> = {
+  warehouse: 'Warehouse (Admin)',
+  spv: 'SPV',
+  pic: 'PIC Penerimaan',
+};
 /** Landing page per role after login. */
-export const STAFF_HOME: Record<StaffRole, string> = { warehouse: '/admin/dashboard', spv: '/spv' };
+export const STAFF_HOME: Record<StaffRole, string> = { warehouse: '/admin/dashboard', spv: '/spv', pic: '/receiving' };
+/** Page where a staff account with must_change_pin sets a new PIN. */
+export const CHANGE_PIN_PAGE = '/change-pin';
 
 /**
  * Fallback for databases where migration_staff_users.sql has not run yet:
@@ -40,6 +46,8 @@ export interface StaffSession {
   username: string;
   name: string;
   role: StaffRole;
+  /** Initial or admin-reset PIN: must be changed before using the app. */
+  mustChangePin: boolean;
 }
 
 // Cookie value: "<userId>.<role>.<sessionVersion>.<expiresAtMs>.<hmacHex>"
@@ -96,19 +104,26 @@ export async function getStaffSession(): Promise<StaffSession | null> {
     if (token.userId === LEGACY_ADMIN_ID) {
       const { error } = await supabase.from('staff_users').select('id').limit(1);
       return token.role === 'warehouse' && isStaffTableMissing(error)
-        ? { id: LEGACY_ADMIN_ID, username: 'warehouse', name: 'Admin', role: 'warehouse' }
+        ? { id: LEGACY_ADMIN_ID, username: 'warehouse', name: 'Admin', role: 'warehouse', mustChangePin: false }
         : null;
     }
 
+    // select('*'): must_change_pin only exists after migration_receiving.sql
     const { data, error } = await supabase
       .from('staff_users')
-      .select('id, username, name, role, is_active, session_version')
+      .select('*')
       .eq('id', token.userId)
       .maybeSingle();
     if (error || !data) return null;
     if (!data.is_active || data.session_version !== token.version || data.role !== token.role) return null;
 
-    return { id: data.id, username: data.username, name: data.name, role: data.role as StaffRole };
+    return {
+      id: data.id,
+      username: data.username,
+      name: data.name,
+      role: data.role as StaffRole,
+      mustChangePin: Boolean(data.must_change_pin),
+    };
   } catch {
     return null;
   }

@@ -5,7 +5,7 @@ import {
   setOutletSession, clearOutletSession, isMissingTableError, MAX_FAILED_ATTEMPTS, LOCK_MINUTES,
 } from '@/lib/auth/outlet-session';
 import {
-  setStaffSession, clearAdminSession, STAFF_HOME, type StaffRole,
+  setStaffSession, clearAdminSession, STAFF_HOME, CHANGE_PIN_PAGE, type StaffRole,
   isStaffTableMissing, LEGACY_ADMIN_ID, LEGACY_ADMIN_USERNAMES,
 } from '@/lib/auth/admin-session';
 import { exactUsernamePattern } from '@/lib/auth/username';
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
   // ---- Staff: warehouse (admin) / spv --------------------------------------
   const { data: staff, error: staffError } = await supabase
     .from('staff_users')
-    .select('id, name, role, pin_hash, is_active, session_version, failed_attempts, locked_until')
+    .select('*') // must_change_pin exists only after migration_receiving.sql
     .ilike('username', pattern)
     .maybeSingle();
 
@@ -85,7 +85,9 @@ export async function POST(req: NextRequest) {
     await clearOutletSession();
     const role = staff.role as StaffRole;
     await setStaffSession({ id: staff.id, role, session_version: staff.session_version });
-    return NextResponse.json({ data: { role, name: staff.name, redirect: STAFF_HOME[role] } });
+    // Initial / reset PIN: change it first, then continue to the role's home
+    const redirect = staff.must_change_pin ? CHANGE_PIN_PAGE : STAFF_HOME[role];
+    return NextResponse.json({ data: { role, name: staff.name, redirect } });
   }
 
   // ---- Crew (outlet account) ------------------------------------------------

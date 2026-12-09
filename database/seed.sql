@@ -37,3 +37,8 @@ ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
 INSERT INTO staff_users (username, name, role, pin_hash)
 SELECT 'warehouse', 'Warehouse', 'warehouse', '$2b$12$3P/kYEtJnzLSKd2WaOza5ehZJ8zX1ZDJueM8XWjOK1zKXk1x4BDkK'
 WHERE NOT EXISTS (SELECT 1 FROM staff_users WHERE role = 'warehouse');
+
+-- AKUN PIC PENERIMAAN DEFAULT: username "bambang", PIN 12345678 (wajib diganti saat login pertama)
+INSERT INTO staff_users (username, name, role, pin_hash, must_change_pin)
+SELECT 'bambang', 'Bambang', 'pic', '$2b$12$IgEweGB5iS5GRdO5dtxXzOupsR1vPx3rqGZuJYKaQEr2VZYI.cyBq', true
+WHERE NOT EXISTS (SELECT 1 FROM staff_users WHERE lower(username) = 'bambang');

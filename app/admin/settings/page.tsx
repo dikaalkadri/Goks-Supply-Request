@@ -46,7 +46,7 @@ export default function AdminSettingsPage() {
 
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/settings/pin', {
+      const res = await fetch('/api/auth/change-pin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ current_pin: currentPin, new_pin: newPin }),

@@ -1,0 +1,374 @@
+import { NextResponse } from 'next/server';
+import { createAdminClient } from '@/lib/supabase/server';
+import { getStaffSession, LEGACY_ADMIN_ID, type StaffRole, type StaffSession } from '@/lib/auth/admin-session';
+import { startOfDayWIB, endOfDayWIB, dateWIB } from '@/lib/utils/date-range';
+import { sanitizeSearch } from '@/lib/utils/request-query';
+import { generateReceivingCode } from '@/lib/utils/request-code';
+import { RECEIVING_MAX_LINES, RECEIVING_MAX_PHOTOS, RECEIVING_PHOTO_PREFIX, receivingPhotoUrl } from '@/lib/receiving/shared';
+import type { Receiving, ReceivingSnapshot, ReceivingOverview } from '@/types';
+
+export type Supabase = Awaited<ReturnType<typeof createAdminClient>>;
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const MIGRATION_HINT = 'Fitur penerimaan barang belum diaktifkan (jalankan migration_receiving.sql).';
+
+export function isMissingTable(error: { code?: string } | null): boolean {
+  return error?.code === '42P01' || error?.code === 'PGRST205' || error?.code === 'PGRST202';
+}
+
+export const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+/** Failed query → JSON error (migration hint when the tables are missing). */
+export function dbError(error: { code?: string; message?: string }, fallback: string) {
+  if (isMissingTable(error)) return fail(MIGRATION_HINT, 503);
+  console.error(fallback, error);
+  return fail(fallback, 500);
+}
+
+/**
+ * The logged-in staff account when its role is allowed, else a 401/403
+ * response. An account that still has to replace its initial PIN is refused.
+ */
+export async function requireStaff(roles: StaffRole[]): Promise<{ session: StaffSession } | { response: NextResponse }> {
+  const session = await getStaffSession();
+  if (!session) return { response: fail('Sesi berakhir. Silakan masuk lagi.', 401) };
+  if (!roles.includes(session.role)) return { response: fail('Akses ditolak.', 403) };
+  if (session.mustChangePin) return { response: fail('Ganti PIN awal Anda terlebih dahulu.', 403) };
+  return { session };
+}
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+export async function writeAudit(
+  supabase: Supabase,
+  session: StaffSession,
+  entry: {
+    entity: 'receiving' | 'item';
+    entity_id: string;
+    entity_label: string;
+    action: string;
+    reason?: string | null;
+    before?: unknown;
+    after?: unknown;
+  }
+) {
+  const { error } = await supabase.from('receiving_audit_logs').insert({
+    ...entry,
+    reason: entry.reason ?? null,
+    before: entry.before ?? null,
+    after: entry.after ?? null,
+    actor_id: session.id === LEGACY_ADMIN_ID ? null : session.id,
+    actor_name: session.name,
+    actor_role: session.role,
+  });
+  if (error) console.error('Audit log error:', error);
+}
+
+// ---------------------------------------------------------------------------
+// Lines
+// ---------------------------------------------------------------------------
+
+type LineInput = { item_id?: unknown; qty?: unknown };
+export type CleanLine = { item_id: string; item_code: string; item_name: string; unit: string; qty: number };
+
+/**
+ * Validate submitted lines against the master. Items must be active, except
+ * ones already on the transaction being corrected (`keepIds`). The same item
+ * entered twice is merged into one line.
+ */
+export async function validateLines(
+  supabase: Supabase,
+  raw: unknown,
+  keepIds: Set<string> = new Set()
+): Promise<{ lines: CleanLine[] } | { error: string }> {
+  if (!Array.isArray(raw) || raw.length === 0) return { error: 'Tambahkan minimal satu barang.' };
+  if (raw.length > RECEIVING_MAX_LINES) return { error: `Maksimal ${RECEIVING_MAX_LINES} barang per transaksi.` };
+
+  const merged = new Map<string, number>();
+  for (const l of raw as LineInput[]) {
+    const id = typeof l?.item_id === 'string' ? l.item_id : '';
+    const qty = Number(l?.qty);
+    if (!UUID_RE.test(id)) return { error: 'Pilih barang dari daftar master barang.' };
+    if (!Number.isFinite(qty) || qty <= 0) return { error: 'Jumlah setiap barang harus lebih dari 0.' };
+    if (qty > 1_000_000) return { error: 'Jumlah barang terlalu besar.' };
+    merged.set(id, Math.round(((merged.get(id) ?? 0) + qty) * 100) / 100);
+  }
+
+  const { data: items, error } = await supabase
+    .from('receiving_items')
+    .select('id, code, name, unit, is_active')
+    .in('id', [...merged.keys()]);
+  if (error) return { error: 'Gagal memeriksa master barang.' };
+
+  const byId = new Map((items ?? []).map((i) => [i.id, i]));
+  const lines: CleanLine[] = [];
+  for (const [id, qty] of merged) {
+    const item = byId.get(id);
+    if (!item || (!item.is_active && !keepIds.has(id))) {
+      return { error: `Barang ${item?.name ?? ''} tidak ada / sudah dinonaktifkan di master barang.`.replace('  ', ' ') };
+    }
+    lines.push({ item_id: id, item_code: item.code, item_name: item.name, unit: item.unit, qty });
+  }
+  return { lines };
+}
+
+export function snapshotOf(r: { note: string | null; receiving_lines?: { item_code: string; item_name: string; unit: string; qty: number }[] }): ReceivingSnapshot {
+  return {
+    note: r.note,
+    lines: (r.receiving_lines ?? []).map((l) => ({ item_code: l.item_code, item_name: l.item_name, unit: l.unit, qty: Number(l.qty) })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Read
+// ---------------------------------------------------------------------------
+
+/** PIC: own transaction, same WIB day, not void. Warehouse: any active one. */
+export function canEdit(session: StaffSession, r: Pick<Receiving, 'status' | 'pic_id' | 'received_at'>): boolean {
+  if (r.status !== 'active') return false;
+  if (session.role === 'warehouse') return true;
+  return session.role === 'pic' && r.pic_id === session.id && dateWIB(r.received_at) === dateWIB();
+}
+
+export interface ListParams {
+  picId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  search?: string;
+  item?: string;
+  status?: string;
+  page: number;
+  limit: number;
+}
+
+export function readListParams(sp: URLSearchParams, maxLimit = 100): ListParams {
+  return {
+    picId: sp.get('pic_id') ?? '',
+    dateFrom: sp.get('date_from') ?? '',
+    dateTo: sp.get('date_to') ?? '',
+    search: sanitizeSearch(sp.get('search') ?? ''),
+    item: sanitizeSearch(sp.get('item') ?? ''),
+    status: sp.get('status') ?? '',
+    page: Math.max(1, parseInt(sp.get('page') ?? '1') || 1),
+    limit: Math.min(Math.max(1, parseInt(sp.get('limit') ?? '20') || 20), maxLimit),
+  };
+}
+
+const LIST_SELECT = '*, receiving_lines(id, item_id, item_code, item_name, unit, qty), receiving_photos(id, storage_path)';
+
+export async function listReceivings(supabase: Supabase, p: ListParams) {
+  // Item filter: inner-join an alias, so the real lines list stays complete
+  let query = supabase
+    .from('receivings')
+    .select(p.item ? `${LIST_SELECT}, match:receiving_lines!inner(id)` : LIST_SELECT, { count: 'exact' });
+
+  if (p.item) query = query.ilike('match.item_name', `%${p.item}%`);
+  if (p.picId && UUID_RE.test(p.picId)) query = query.eq('pic_id', p.picId);
+  if (p.status === 'active' || p.status === 'void') query = query.eq('status', p.status);
+  const fromTs = startOfDayWIB(p.dateFrom);
+  const toTs = endOfDayWIB(p.dateTo);
+  if (fromTs) query = query.gte('received_at', fromTs);
+  if (toTs) query = query.lte('received_at', toTs);
+  if (p.search) query = query.or(`receipt_code.ilike.%${p.search}%,pic_name.ilike.%${p.search}%,note.ilike.%${p.search}%`);
+
+  const offset = (p.page - 1) * p.limit;
+  const { data, error, count } = await query
+    .order('received_at', { ascending: false })
+    .order('created_at', { referencedTable: 'receiving_lines', ascending: true })
+    .range(offset, offset + p.limit - 1);
+
+  const rows = ((data ?? []) as unknown as Record<string, unknown>[]).map(({ match: _m, ...rest }) => rest) as unknown as Receiving[];
+  return { data: rows, total: count ?? 0, error };
+}
+
+/** One transaction with lines, photos and its audit history (oldest first). */
+export async function getReceiving(supabase: Supabase, id: string) {
+  const { data, error } = await supabase
+    .from('receivings')
+    .select('*, receiving_lines(*), receiving_photos(*)')
+    .eq('id', id)
+    .order('created_at', { referencedTable: 'receiving_lines', ascending: true })
+    .order('created_at', { referencedTable: 'receiving_photos', ascending: true })
+    .maybeSingle();
+  if (error || !data) return { data: null as Receiving | null, error };
+
+  const { data: logs } = await supabase
+    .from('receiving_audit_logs')
+    .select('*')
+    .eq('entity', 'receiving')
+    .eq('entity_id', id)
+    .order('created_at', { ascending: true });
+  return { data: { ...(data as Receiving), audit_logs: logs ?? [] }, error: null };
+}
+
+/** Dashboard numbers + daily series between from and to (WIB dates). */
+export async function getOverview(supabase: Supabase, from: string, to: string, picId?: string) {
+  const { data, error } = await supabase.rpc('receiving_overview', { p_from: from, p_to: to, p_pic: picId ?? null });
+  return { data: data as ReceivingOverview | null, error };
+}
+
+/** YYYY-MM-DD (WIB) `days` days ago, counting today as day 1. */
+export function daysAgoWIB(days: number): string {
+  return dateWIB(new Date(Date.now() - (days - 1) * 86_400_000));
+}
+
+// ---------------------------------------------------------------------------
+// Write
+// ---------------------------------------------------------------------------
+
+const MAX_CODE_ATTEMPTS = 5;
+
+export async function createReceiving(supabase: Supabase, session: StaffSession, body: Record<string, unknown>) {
+  const note = typeof body.note === 'string' ? body.note.trim().slice(0, 1000) : '';
+  const prefix = `${RECEIVING_PHOTO_PREFIX}/${session.id}/`;
+  const photoPaths = Array.isArray(body.photo_paths)
+    ? [...new Set((body.photo_paths as unknown[]).filter((p): p is string => typeof p === 'string'))]
+    : [];
+  if (photoPaths.length > RECEIVING_MAX_PHOTOS) return fail(`Maksimal ${RECEIVING_MAX_PHOTOS} foto.`);
+  if (photoPaths.some((p) => !p.startsWith(prefix) || !/^[\w/-]+\.webp$/.test(p))) {
+    return fail('Foto tidak valid. Silakan unggah ulang.');
+  }
+
+  const checked = await validateLines(supabase, body.lines);
+  if ('error' in checked) return fail(checked.error);
+
+  let created: { id: string; receipt_code: string; received_at: string } | null = null;
+  let insertError: { code?: string; message?: string } | null = null;
+  for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
+    const res = await supabase
+      .from('receivings')
+      .insert({ receipt_code: await generateReceivingCode(), pic_id: session.id, pic_name: session.name, note: note || null })
+      .select('id, receipt_code, received_at')
+      .single();
+    created = res.data;
+    insertError = res.error;
+    if (!insertError || insertError.code !== '23505') break;
+    await new Promise((r) => setTimeout(r, 50 + Math.random() * 150));
+  }
+  if (insertError || !created) return dbError(insertError ?? {}, 'Gagal menyimpan penerimaan.');
+
+  const rollback = () => supabase.from('receivings').delete().eq('id', created!.id);
+  const { error: linesError } = await supabase
+    .from('receiving_lines')
+    .insert(checked.lines.map((l) => ({ ...l, receiving_id: created!.id })));
+  if (linesError) {
+    await rollback();
+    return dbError(linesError, 'Gagal menyimpan daftar barang.');
+  }
+  if (photoPaths.length > 0) {
+    const { error: photoError } = await supabase
+      .from('receiving_photos')
+      .insert(photoPaths.map((storage_path) => ({ receiving_id: created!.id, storage_path })));
+    if (photoError) {
+      await rollback();
+      return dbError(photoError, 'Gagal menyimpan foto.');
+    }
+  }
+
+  await writeAudit(supabase, session, {
+    entity: 'receiving',
+    entity_id: created.id,
+    entity_label: created.receipt_code,
+    action: 'created',
+    after: { note: note || null, lines: checked.lines.map(({ item_id: _i, ...l }) => l), photos: photoPaths.length },
+  });
+
+  return NextResponse.json({ data: { id: created.id, receipt_code: created.receipt_code } }, { status: 201 });
+}
+
+/**
+ * PATCH body:
+ *   { action: 'correct', lines, note, reason }  -> replace lines/note (revision + 1)
+ *   { action: 'void', reason }                  -> cancel the transaction
+ * The previous content is kept in the audit log (before/after).
+ */
+export async function updateReceiving(supabase: Supabase, session: StaffSession, id: string, body: Record<string, unknown>) {
+  if (!UUID_RE.test(id)) return fail('Transaksi tidak ditemukan.', 404);
+  const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 3) return fail('Alasan wajib diisi (minimal 3 karakter).');
+
+  const { data: current, error } = await getReceiving(supabase, id);
+  if (error) return dbError(error, 'Gagal memuat transaksi.');
+  if (!current || (session.role === 'pic' && current.pic_id !== session.id)) return fail('Transaksi tidak ditemukan.', 404);
+  if (!canEdit(session, current)) {
+    return fail(
+      current.status === 'void'
+        ? 'Transaksi sudah dibatalkan.'
+        : 'Koreksi hanya bisa dilakukan di hari yang sama. Hubungi Warehouse untuk koreksi.',
+      403
+    );
+  }
+  const before = snapshotOf(current);
+
+  if (body.action === 'void') {
+    const { error: e } = await supabase
+      .from('receivings')
+      .update({ status: 'void', void_reason: reason, voided_at: new Date().toISOString() })
+      .eq('id', id);
+    if (e) return dbError(e, 'Gagal membatalkan transaksi.');
+    await writeAudit(supabase, session, { entity: 'receiving', entity_id: id, entity_label: current.receipt_code, action: 'voided', reason, before });
+  } else if (body.action === 'correct') {
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 1000) : '';
+    const keep = new Set((current.receiving_lines ?? []).map((l) => l.item_id));
+    const checked = await validateLines(supabase, body.lines, keep);
+    if ('error' in checked) return fail(checked.error);
+
+    const after: ReceivingSnapshot = { note: note || null, lines: checked.lines.map(({ item_id: _i, ...l }) => l) };
+    if (JSON.stringify(after) === JSON.stringify(before)) return fail('Tidak ada perubahan untuk disimpan.');
+
+    // Insert the new lines first, then drop the old ones: a failure never
+    // leaves the transaction empty. The old content lives on in the audit log.
+    const oldIds = (current.receiving_lines ?? []).map((l) => l.id);
+    const { error: insErr } = await supabase.from('receiving_lines').insert(checked.lines.map((l) => ({ ...l, receiving_id: id })));
+    if (insErr) return dbError(insErr, 'Gagal menyimpan koreksi.');
+    if (oldIds.length > 0) await supabase.from('receiving_lines').delete().in('id', oldIds);
+    await supabase.from('receivings').update({ note: note || null, revision: current.revision + 1 }).eq('id', id);
+
+    await writeAudit(supabase, session, { entity: 'receiving', entity_id: id, entity_label: current.receipt_code, action: 'corrected', reason, before, after });
+  } else {
+    return fail('Aksi tidak dikenal.');
+  }
+
+  const { data } = await getReceiving(supabase, id);
+  return NextResponse.json({ data: data && { ...data, can_edit: canEdit(session, data) } });
+}
+
+// ---------------------------------------------------------------------------
+// Excel export (one row per item line)
+// ---------------------------------------------------------------------------
+
+const EXPORT_MAX = 5000;
+
+export async function exportRows(supabase: Supabase, p: ListParams) {
+  const rows: Record<string, string | number>[] = [];
+  const pageSize = 500;
+  for (let page = 1; rows.length < EXPORT_MAX; page++) {
+    const { data, error } = await listReceivings(supabase, { ...p, page, limit: pageSize });
+    if (error) return { rows, error };
+    for (const r of data) {
+      const time = new Date(r.received_at);
+      const date = time.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', year: 'numeric' });
+      const clock = time.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
+      const photos = (r.receiving_photos ?? []).map((ph) => receivingPhotoUrl(ph.storage_path)).join(' ');
+      for (const l of r.receiving_lines ?? []) {
+        rows.push({
+          'Kode Transaksi': r.receipt_code,
+          Tanggal: date,
+          Jam: clock,
+          PIC: r.pic_name,
+          'Kode Barang': l.item_code,
+          'Nama Barang': l.item_name,
+          Jumlah: Number(l.qty),
+          Satuan: l.unit,
+          Catatan: r.note ?? '',
+          Status: r.status === 'void' ? `Dibatalkan: ${r.void_reason ?? ''}` : r.revision > 1 ? `Dikoreksi (${r.revision - 1}x)` : 'Aktif',
+          'Bukti Foto': photos,
+        });
+      }
+    }
+    if (data.length < pageSize) break;
+  }
+  return { rows: rows.slice(0, EXPORT_MAX), error: null };
+}

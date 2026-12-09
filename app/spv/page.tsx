@@ -16,7 +16,10 @@ export default function SpvHomePage() {
   useEffect(() => {
     fetch('/api/auth/me', { cache: 'no-store' })
       .then((r) => r.json())
-      .then((d) => setName(d.staff?.name ?? ''))
+      .then((d) => {
+        if (d.staff?.must_change_pin) window.location.replace('/change-pin');
+        else setName(d.staff?.name ?? '');
+      })
       .catch(() => {});
   }, []);
 

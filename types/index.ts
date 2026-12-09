@@ -245,3 +245,87 @@ export interface DamageReport {
   damage_report_photos?: DamageReportPhoto[];
   damage_report_logs?: DamageReportLog[];
 }
+
+// ============================================================
+// PENERIMAAN BARANG KANTOR (receiving) — master barang terpisah
+// ============================================================
+
+export interface ReceivingItem {
+  id: string;
+  code: string;          // BRG-0001 (otomatis)
+  name: string;
+  category: string | null;
+  unit: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  used_count?: number;   // admin list: lines that use this item
+}
+
+export interface ReceivingLine {
+  id: string;
+  receiving_id: string;
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  unit: string;
+  qty: number;
+}
+
+export interface ReceivingPhoto {
+  id: string;
+  receiving_id: string;
+  storage_path: string;
+  created_at: string;
+}
+
+export interface ReceivingAuditLog {
+  id: string;
+  entity: 'receiving' | 'item';
+  entity_id: string;
+  entity_label: string;
+  action: 'created' | 'corrected' | 'voided' | 'updated' | 'activated' | 'deactivated' | 'deleted';
+  actor_id: string | null;
+  actor_name: string;
+  actor_role: string;
+  reason: string | null;
+  before: ReceivingSnapshot | Record<string, unknown> | null;
+  after: ReceivingSnapshot | Record<string, unknown> | null;
+  created_at: string;
+}
+
+/** Transaction content stored in audit logs (before/after a correction). */
+export interface ReceivingSnapshot {
+  note: string | null;
+  lines: { item_code: string; item_name: string; unit: string; qty: number }[];
+}
+
+export interface Receiving {
+  id: string;
+  receipt_code: string;  // TRM-YYMMDD-XXX
+  pic_id: string | null;
+  pic_name: string;
+  note: string | null;
+  status: 'active' | 'void';
+  revision: number;
+  void_reason: string | null;
+  voided_at: string | null;
+  received_at: string;
+  created_at: string;
+  updated_at: string;
+  receiving_lines?: ReceivingLine[];
+  receiving_photos?: ReceivingPhoto[];
+  audit_logs?: ReceivingAuditLog[];
+  /** Set by the API: whether the current user may correct / void it */
+  can_edit?: boolean;
+}
+
+export interface ReceivingOverview {
+  total_transactions: number;
+  total_lines: number;
+  total_qty: number;
+  today_transactions: number;
+  today_lines: number;
+  today_qty: number;
+  daily: { day: string; transactions: number; qty: number }[];
+}

@@ -76,8 +76,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     update.pin_hash = await hashPin(pin);
     update.failed_attempts = 0;
     update.locked_until = null;
-    // Own PIN is changed in Pengaturan (keeps this device logged in)
-    if (me?.id !== id) bumpSession = true;
+    // Own PIN is changed in Pengaturan (keeps this device logged in). A PIN
+    // set by the admin for someone else must be replaced at their next login.
+    if (me?.id !== id) {
+      bumpSession = true;
+      update.must_change_pin = true;
+    }
   }
   if (body.unlock) {
     update.failed_attempts = 0;

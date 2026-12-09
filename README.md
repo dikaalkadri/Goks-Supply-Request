@@ -31,8 +31,11 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 | **Outlet (user)** | `/login` dengan username & password outlet | Sama seperti publik, tetapi daftar & detail permintaan **hanya untuk outletnya sendiri**, dan pilihan outlet di form terkunci. |
 | **Warehouse (admin)** | Halaman utama `/` dengan username + PIN | Seluruh panel admin: memproses permintaan, laporan kerusakan, master data, akun. |
 | **SPV** | Halaman utama `/` dengan username + PIN | Dashboard SPV (`/spv`). Saat ini placeholder; akan diganti dashboard KPI SPV. |
+| **PIC Penerimaan** | Halaman utama `/` dengan username + PIN | Penerimaan Barang Kantor (`/receiving`): input barang yang tiba di kantor, riwayat & koreksi transaksi sendiri. |
 
-> Semua role login di **satu halaman** (`/`); sistem mengarahkan sesuai role: crew → `/requests`, warehouse → `/admin/dashboard`, spv → `/spv`. Username unik lintas akun crew dan staff.
+> Semua role login di **satu halaman** (`/`); sistem mengarahkan sesuai role: crew → `/requests`, warehouse → `/admin/dashboard`, spv → `/spv`, pic → `/receiving`. Username unik lintas akun crew dan staff.
+>
+> Akun staff baru dan akun yang PIN-nya di-reset admin **wajib mengganti PIN** saat login berikutnya (`/change-pin`).
 >
 > Login outlet bersifat **opsional**. Sistem tetap berjalan penuh dalam mode publik; login hanya membatasi tampilan ke outlet yang bersangkutan.
 
@@ -53,6 +56,12 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 - **Login outlet** (`/login`): username tanpa nomor urut (contoh `TAPLAU`, bukan `01. TAPLAU`), tidak membedakan huruf besar/kecil.
 - **PWA**: bisa dipasang ke layar utama HP, plus **notifikasi** saat admin memproses permintaan.
 
+### Sisi PIC Penerimaan (`/receiving`)
+
+- **Dashboard**: jumlah transaksi, baris barang, dan total barang diterima hari ini + riwayat terbaru.
+- **Input Penerimaan** (`/receiving/new`): beberapa barang per transaksi (dropdown dengan pencarian dari Master Barang Kantor, jumlah, satuan otomatis dari master), catatan & maks. 3 foto opsional. Tanggal, jam, dan nama PIC terisi otomatis; kode transaksi `TRM-YYMMDD-XXX`.
+- **Riwayat** (`/receiving/history`) & **detail**: filter tanggal, kode/catatan, nama barang. Koreksi/pembatalan transaksi sendiri hanya **di hari yang sama** (WIB), wajib dengan alasan.
+
 ### Sisi Admin (`/admin`)
 
 | Menu | Fungsi |
@@ -64,7 +73,8 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 | **Master Barang** | CRUD barang (nama, satuan, kategori, aktif/nonaktif). |
 | **Outlet** | CRUD outlet, **atur urutan dengan tekan-tahan lalu geser** (drag & drop). Urutan ini dipakai di semua dropdown outlet. |
 | **Akun Outlet** | Kelola akun login outlet: tambah, buat akun semua outlet sekaligus, ubah username/password, reset password, aktif/nonaktif, buka kunci, hapus. |
-| **Akun Admin & SPV** | Kelola akun staff (role Warehouse/SPV): tambah, ubah, ganti PIN, aktif/nonaktif, buka kunci, hapus. Minimal selalu ada satu warehouse aktif. |
+| **Penerimaan Kantor** | **Overview** (ringkasan hari ini & rentang 7/30/90 hari, grafik transaksi per hari, aktivitas terbaru), **Riwayat Penerimaan** (filter tanggal, PIC, nama barang, kata kunci, status; export Excel; foto bukti; koreksi/batalkan kapan saja dengan alasan), **Master Barang Kantor** (kode otomatis `BRG-0001`, nama, kategori, satuan, aktif/nonaktif; hapus hanya bila belum pernah dipakai), **Log Aktivitas**. |
+| **Akun Staff** | Kelola akun staff (role Warehouse/SPV/PIC Penerimaan): tambah, ubah, ganti PIN, aktif/nonaktif, buka kunci, hapus. Minimal selalu ada satu warehouse aktif. |
 | **Pengaturan** | Ganti PIN akun yang sedang login. |
 
 Semua tabel/daftar diberi **nomor urut**; pada daftar berhalaman, nomor berlanjut antarhalaman.
@@ -149,10 +159,13 @@ proxy.ts                    Proteksi route admin
 | `push_subscriptions`, `push_follows` | Perangkat yang berlangganan notifikasi & permintaan yang diikutinya. |
 | `damage_reports` | Laporan Kerusakan Barang (terpisah dari `requests`): kode `LKB-YYMMDD-XXX`, outlet, pelapor, nama barang (diketik manual), kronologi, status, catatan admin terakhir. |
 | `damage_report_photos`, `damage_report_logs` | Foto bukti kerusakan (maks. 3) & riwayat tindak lanjut (dibuat, ganti status, catatan admin). |
-| `staff_users` | Akun staff: role `warehouse` (admin) / `spv`, hash PIN, status aktif, kunci login, versi sesi. |
+| `staff_users` | Akun staff: role `warehouse` (admin) / `spv` / `pic`, hash PIN, wajib ganti PIN, status aktif, kunci login, versi sesi. |
+| `receiving_items` | Master Barang Kantor (terpisah dari `items`): kode `BRG-0001`, nama, kategori, satuan, aktif. |
+| `receivings`, `receiving_lines`, `receiving_photos` | Transaksi penerimaan `TRM-YYMMDD-XXX` (PIC, waktu, catatan, status aktif/dibatalkan, revisi), barang + jumlah (nama/satuan disalin saat disimpan), foto bukti. |
+| `receiving_audit_logs` | Log aktivitas penerimaan & master barang kantor; koreksi menyimpan data sebelum & sesudah. |
 | `settings` | Hash PIN admin lama (hanya dipakai migrasi untuk membuat akun `warehouse` pertama). |
 
-**Storage buckets** (public): `request-condition-photos` (foto barang; foto bukti kerusakan di folder `damage-reports/`) dan `request-receipts` (nota).
+**Storage buckets** (public): `request-condition-photos` (foto barang; foto bukti kerusakan di folder `damage-reports/`, foto penerimaan kantor di `receivings/`) dan `request-receipts` (nota).
 
 ---
 
@@ -181,8 +194,9 @@ proxy.ts                    Proteksi route admin
       | 11 | `migration_damage_reports.sql` | Laporan Kerusakan Barang |
       | 12 | `migration_damage_reports_no_qty.sql` | Laporan kerusakan: nama barang manual, tanpa jumlah |
       | 13 | `migration_staff_users.sql` | Akun warehouse/SPV (akun `warehouse` dibuat dengan PIN admin lama) |
+      | 14 | `migration_receiving.sql` | Penerimaan Barang Kantor + role PIC; akun `bambang` (PIN awal `12345678`, wajib diganti). Sudah mencakup migrasi 13. |
 
-      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–13 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
+      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–14 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
    4. `database/seed.sql` — contoh outlet, master barang, dan PIN admin default; atau `seed_outlets.sql` untuk daftar outlet Goks! yang sebenarnya.
 3. Di **Storage**, buat dua bucket **Public**: `request-condition-photos` dan `request-receipts`.
 

@@ -18,6 +18,11 @@ ALTER TABLE damage_reports       ENABLE ROW LEVEL SECURITY; -- server only
 ALTER TABLE damage_report_photos ENABLE ROW LEVEL SECURITY; -- server only
 ALTER TABLE damage_report_logs   ENABLE ROW LEVEL SECURITY; -- server only
 ALTER TABLE staff_users          ENABLE ROW LEVEL SECURITY; -- server only
+ALTER TABLE receiving_items      ENABLE ROW LEVEL SECURITY; -- server only
+ALTER TABLE receivings           ENABLE ROW LEVEL SECURITY; -- server only
+ALTER TABLE receiving_lines      ENABLE ROW LEVEL SECURITY; -- server only
+ALTER TABLE receiving_photos     ENABLE ROW LEVEL SECURITY; -- server only
+ALTER TABLE receiving_audit_logs ENABLE ROW LEVEL SECURITY; -- server only
 
 -- ============================================================
 -- OUTLETS: public can read active, admin (service role) can ALL

@@ -16,7 +16,7 @@ export async function GET() {
   ]);
   if (error) {
     if (isMissingTableError(error)) {
-      return NextResponse.json({ error: 'Jalankan migration_staff_users.sql terlebih dahulu.' }, { status: 503 });
+      return NextResponse.json({ error: 'Jalankan migration_receiving.sql terlebih dahulu.' }, { status: 503 });
     }
     return NextResponse.json({ error: 'Gagal memuat akun.' }, { status: 500 });
   }
@@ -43,7 +43,8 @@ export async function POST(req: NextRequest) {
 
   const { data, error } = await supabase
     .from('staff_users')
-    .insert({ username, name, role, pin_hash: await hashPin(pin) })
+    // New accounts must replace the PIN given by the admin on first login
+    .insert({ username, name, role, pin_hash: await hashPin(pin), must_change_pin: true })
     .select(STAFF_COLUMNS)
     .single();
   if (error) {
