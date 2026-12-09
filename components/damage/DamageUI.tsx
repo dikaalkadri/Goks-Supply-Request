@@ -25,7 +25,7 @@ export function DamageStatusBadge({ status, className }: { status: DamageReportS
 }
 
 /** Thumbnails; tap opens a full-screen viewer with prev/next. */
-export function DamagePhotoGallery({ photos }: { photos: Pick<DamageReportPhoto, 'id' | 'storage_path'>[] }) {
+export function DamagePhotoGallery({ photos, size = 'md' }: { photos: Pick<DamageReportPhoto, 'id' | 'storage_path'>[]; size?: 'sm' | 'md' }) {
   const [open, setOpen] = useState<number | null>(null);
   if (photos.length === 0) return <p className="text-sm text-gray-400">Tidak ada foto.</p>;
 
@@ -39,7 +39,7 @@ export function DamagePhotoGallery({ photos }: { photos: Pick<DamageReportPhoto,
             key={p.id}
             type="button"
             onClick={() => setOpen(i)}
-            className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden border border-gray-200 hover:ring-2 hover:ring-primary-400 transition"
+            className={`${size === 'sm' ? 'w-16 h-16' : 'w-24 h-24 sm:w-28 sm:h-28'} rounded-xl overflow-hidden border border-gray-200 hover:ring-2 hover:ring-primary-400 transition`}
             aria-label={`Lihat foto ${i + 1}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}

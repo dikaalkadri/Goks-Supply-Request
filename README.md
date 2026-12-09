@@ -195,8 +195,9 @@ proxy.ts                    Proteksi route admin
       | 12 | `migration_damage_reports_no_qty.sql` | Laporan kerusakan: nama barang manual, tanpa jumlah |
       | 13 | `migration_staff_users.sql` | Akun warehouse/SPV (akun `warehouse` dibuat dengan PIN admin lama) |
       | 14 | `migration_receiving.sql` | Penerimaan Barang Kantor + role PIC; akun `bambang` (PIN awal `12345678`, wajib diganti). Sudah mencakup migrasi 13. |
+      | 15 | `migration_receiving_line_photos.sql` | Foto penerimaan per barang (kolom `receiving_photos.line_id`) |
 
-      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–14 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
+      > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–15 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
    4. `database/seed.sql` — contoh outlet, master barang, dan PIN admin default; atau `seed_outlets.sql` untuk daftar outlet Goks! yang sebenarnya.
 3. Di **Storage**, buat dua bucket **Public**: `request-condition-photos` dan `request-receipts`.
 

@@ -4,7 +4,7 @@ import { getStaffSession, LEGACY_ADMIN_ID, type StaffRole, type StaffSession } f
 import { startOfDayWIB, endOfDayWIB, dateWIB } from '@/lib/utils/date-range';
 import { sanitizeSearch } from '@/lib/utils/request-query';
 import { generateReceivingCode } from '@/lib/utils/request-code';
-import { RECEIVING_MAX_LINES, RECEIVING_MAX_PHOTOS, RECEIVING_PHOTO_PREFIX, receivingPhotoUrl } from '@/lib/receiving/shared';
+import { RECEIVING_MAX_BACKDATE_DAYS, RECEIVING_MAX_LINES, RECEIVING_MAX_PHOTOS, RECEIVING_PHOTO_PREFIX, receivingPhotoUrl } from '@/lib/receiving/shared';
 import type { Receiving, ReceivingSnapshot, ReceivingOverview } from '@/types';
 
 export type Supabase = Awaited<ReturnType<typeof createAdminClient>>;
@@ -16,11 +16,17 @@ export function isMissingTable(error: { code?: string } | null): boolean {
   return error?.code === '42P01' || error?.code === 'PGRST205' || error?.code === 'PGRST202';
 }
 
+/** receiving_photos.line_id not there yet (migration_receiving_line_photos.sql not run). */
+function isMissingColumn(error: { code?: string } | null): boolean {
+  return error?.code === '42703' || error?.code === 'PGRST204';
+}
+
 export const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 /** Failed query → JSON error (migration hint when the tables are missing). */
 export function dbError(error: { code?: string; message?: string }, fallback: string) {
   if (isMissingTable(error)) return fail(MIGRATION_HINT, 503);
+  if (isMissingColumn(error)) return fail('Foto per barang belum diaktifkan (jalankan migration_receiving_line_photos.sql).', 503);
   console.error(fallback, error);
   return fail(fallback, 500);
 }
@@ -125,11 +131,14 @@ export function snapshotOf(r: { note: string | null; receiving_lines?: { item_co
 // Read
 // ---------------------------------------------------------------------------
 
-/** PIC: own transaction, same WIB day, not void. Warehouse: any active one. */
-export function canEdit(session: StaffSession, r: Pick<Receiving, 'status' | 'pic_id' | 'received_at'>): boolean {
+/**
+ * PIC: own transaction entered today (WIB, by input time so backdated entries
+ * stay correctable on the day they were typed), not void. Warehouse: any active one.
+ */
+export function canEdit(session: StaffSession, r: Pick<Receiving, 'status' | 'pic_id' | 'created_at'>): boolean {
   if (r.status !== 'active') return false;
   if (session.role === 'warehouse') return true;
-  return session.role === 'pic' && r.pic_id === session.id && dateWIB(r.received_at) === dateWIB();
+  return session.role === 'pic' && r.pic_id === session.id && dateWIB(r.created_at) === dateWIB();
 }
 
 export interface ListParams {
@@ -156,7 +165,7 @@ export function readListParams(sp: URLSearchParams, maxLimit = 100): ListParams 
   };
 }
 
-const LIST_SELECT = '*, receiving_lines(id, item_id, item_code, item_name, unit, qty), receiving_photos(id, storage_path)';
+const LIST_SELECT = '*, receiving_lines(id, item_id, item_code, item_name, unit, qty), receiving_photos(id, line_id, storage_path)';
 
 export async function listReceivings(supabase: Supabase, p: ListParams) {
   // Item filter: inner-join an alias, so the real lines list stays complete
@@ -220,16 +229,53 @@ export function daysAgoWIB(days: number): string {
 
 const MAX_CODE_ATTEMPTS = 5;
 
+/**
+ * Optional backdate: WIB date (YYYY-MM-DD) + time (HH:MM). Empty -> now
+ * (database default). Must not be in the future nor older than the limit.
+ */
+function parseReceivedAt(date: unknown, time: unknown): { value: string | null } | { error: string } {
+  if (date == null || date === '') return { value: null };
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Tanggal penerimaan tidak valid.' };
+  const t = typeof time === 'string' && time !== '' ? time : '00:00';
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) return { error: 'Jam penerimaan tidak valid.' };
+
+  const at = new Date(`${date}T${t}:00+07:00`);
+  if (Number.isNaN(at.getTime()) || dateWIB(at) !== date) return { error: 'Tanggal penerimaan tidak valid.' };
+  if (at.getTime() > Date.now() + 60_000) return { error: 'Tanggal/jam penerimaan tidak boleh di masa depan.' };
+  if (date < daysAgoWIB(RECEIVING_MAX_BACKDATE_DAYS + 1)) {
+    return { error: `Tanggal penerimaan maksimal ${RECEIVING_MAX_BACKDATE_DAYS} hari ke belakang.` };
+  }
+  return { value: at.toISOString() };
+}
+
+/**
+ * Photos sent per line: lines[i].photo_paths. Grouped by item, since lines of
+ * the same item are merged into one. Max RECEIVING_MAX_PHOTOS per item.
+ */
+function readLinePhotos(raw: unknown, prefix: string): { byItem: Map<string, string[]> } | { error: string } {
+  const byItem = new Map<string, string[]>();
+  if (!Array.isArray(raw)) return { byItem };
+  for (const l of raw as { item_id?: unknown; photo_paths?: unknown }[]) {
+    if (typeof l?.item_id !== 'string' || !Array.isArray(l.photo_paths)) continue;
+    const paths = (l.photo_paths as unknown[]).filter((p): p is string => typeof p === 'string');
+    if (paths.some((p) => !p.startsWith(prefix) || !/^[\w/-]+\.webp$/.test(p))) {
+      return { error: 'Foto tidak valid. Silakan unggah ulang.' };
+    }
+    const merged = [...new Set([...(byItem.get(l.item_id) ?? []), ...paths])];
+    if (merged.length > RECEIVING_MAX_PHOTOS) return { error: `Maksimal ${RECEIVING_MAX_PHOTOS} foto per barang.` };
+    byItem.set(l.item_id, merged);
+  }
+  return { byItem };
+}
+
 export async function createReceiving(supabase: Supabase, session: StaffSession, body: Record<string, unknown>) {
   const note = typeof body.note === 'string' ? body.note.trim().slice(0, 1000) : '';
-  const prefix = `${RECEIVING_PHOTO_PREFIX}/${session.id}/`;
-  const photoPaths = Array.isArray(body.photo_paths)
-    ? [...new Set((body.photo_paths as unknown[]).filter((p): p is string => typeof p === 'string'))]
-    : [];
-  if (photoPaths.length > RECEIVING_MAX_PHOTOS) return fail(`Maksimal ${RECEIVING_MAX_PHOTOS} foto.`);
-  if (photoPaths.some((p) => !p.startsWith(prefix) || !/^[\w/-]+\.webp$/.test(p))) {
-    return fail('Foto tidak valid. Silakan unggah ulang.');
-  }
+  const photos = readLinePhotos(body.lines, `${RECEIVING_PHOTO_PREFIX}/${session.id}/`);
+  if ('error' in photos) return fail(photos.error);
+  const photoCount = [...photos.byItem.values()].reduce((n, p) => n + p.length, 0);
+
+  const receivedAt = parseReceivedAt(body.received_date, body.received_time);
+  if ('error' in receivedAt) return fail(receivedAt.error);
 
   const checked = await validateLines(supabase, body.lines);
   if ('error' in checked) return fail(checked.error);
@@ -239,7 +285,13 @@ export async function createReceiving(supabase: Supabase, session: StaffSession,
   for (let attempt = 1; attempt <= MAX_CODE_ATTEMPTS; attempt++) {
     const res = await supabase
       .from('receivings')
-      .insert({ receipt_code: await generateReceivingCode(), pic_id: session.id, pic_name: session.name, note: note || null })
+      .insert({
+        receipt_code: await generateReceivingCode(),
+        pic_id: session.id,
+        pic_name: session.name,
+        note: note || null,
+        ...(receivedAt.value ? { received_at: receivedAt.value } : {}),
+      })
       .select('id, receipt_code, received_at')
       .single();
     created = res.data;
@@ -250,17 +302,20 @@ export async function createReceiving(supabase: Supabase, session: StaffSession,
   if (insertError || !created) return dbError(insertError ?? {}, 'Gagal menyimpan penerimaan.');
 
   const rollback = () => supabase.from('receivings').delete().eq('id', created!.id);
-  const { error: linesError } = await supabase
+  const { data: savedLines, error: linesError } = await supabase
     .from('receiving_lines')
-    .insert(checked.lines.map((l) => ({ ...l, receiving_id: created!.id })));
-  if (linesError) {
+    .insert(checked.lines.map((l) => ({ ...l, receiving_id: created!.id })))
+    .select('id, item_id');
+  if (linesError || !savedLines) {
     await rollback();
-    return dbError(linesError, 'Gagal menyimpan daftar barang.');
+    return dbError(linesError ?? {}, 'Gagal menyimpan daftar barang.');
   }
-  if (photoPaths.length > 0) {
-    const { error: photoError } = await supabase
-      .from('receiving_photos')
-      .insert(photoPaths.map((storage_path) => ({ receiving_id: created!.id, storage_path })));
+  // Each photo goes with the line of the item it was attached to
+  const photoRows = savedLines.flatMap((l) =>
+    (photos.byItem.get(l.item_id) ?? []).map((storage_path) => ({ receiving_id: created!.id, line_id: l.id, storage_path }))
+  );
+  if (photoRows.length > 0) {
+    const { error: photoError } = await supabase.from('receiving_photos').insert(photoRows);
     if (photoError) {
       await rollback();
       return dbError(photoError, 'Gagal menyimpan foto.');
@@ -272,7 +327,7 @@ export async function createReceiving(supabase: Supabase, session: StaffSession,
     entity_id: created.id,
     entity_label: created.receipt_code,
     action: 'created',
-    after: { note: note || null, lines: checked.lines.map(({ item_id: _i, ...l }) => l), photos: photoPaths.length },
+    after: { received_at: created.received_at, note: note || null, lines: checked.lines.map(({ item_id: _i, ...l }) => l), photos: photoCount },
   });
 
   return NextResponse.json({ data: { id: created.id, receipt_code: created.receipt_code } }, { status: 201 });
@@ -321,8 +376,18 @@ export async function updateReceiving(supabase: Supabase, session: StaffSession,
     // Insert the new lines first, then drop the old ones: a failure never
     // leaves the transaction empty. The old content lives on in the audit log.
     const oldIds = (current.receiving_lines ?? []).map((l) => l.id);
-    const { error: insErr } = await supabase.from('receiving_lines').insert(checked.lines.map((l) => ({ ...l, receiving_id: id })));
+    const { data: newLines, error: insErr } = await supabase
+      .from('receiving_lines')
+      .insert(checked.lines.map((l) => ({ ...l, receiving_id: id })))
+      .select('id, item_id');
     if (insErr) return dbError(insErr, 'Gagal menyimpan koreksi.');
+    // Photos follow their item to the new line; photos of a removed item stay
+    // on the transaction (line_id becomes NULL) as "Foto lainnya".
+    const newLineByItem = new Map((newLines ?? []).map((l) => [l.item_id, l.id]));
+    for (const old of current.receiving_lines ?? []) {
+      const target = newLineByItem.get(old.item_id);
+      if (target) await supabase.from('receiving_photos').update({ line_id: target }).eq('line_id', old.id);
+    }
     if (oldIds.length > 0) await supabase.from('receiving_lines').delete().in('id', oldIds);
     await supabase.from('receivings').update({ note: note || null, revision: current.revision + 1 }).eq('id', id);
 
@@ -351,8 +416,10 @@ export async function exportRows(supabase: Supabase, p: ListParams) {
       const time = new Date(r.received_at);
       const date = time.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', year: 'numeric' });
       const clock = time.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' });
-      const photos = (r.receiving_photos ?? []).map((ph) => receivingPhotoUrl(ph.storage_path)).join(' ');
+      const allPhotos = r.receiving_photos ?? [];
+      const loose = allPhotos.filter((ph) => !ph.line_id);
       for (const l of r.receiving_lines ?? []) {
+        const photos = [...allPhotos.filter((ph) => ph.line_id === l.id), ...loose].map((ph) => receivingPhotoUrl(ph.storage_path)).join(' ');
         rows.push({
           'Kode Transaksi': r.receipt_code,
           Tanggal: date,

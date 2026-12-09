@@ -5,7 +5,10 @@ export const UNIT_PRESETS = ['pcs', 'dus', 'unit', 'kg', 'liter', 'pack', 'box',
 
 export const RECEIVING_PHOTO_BUCKET = 'request-condition-photos';
 export const RECEIVING_PHOTO_PREFIX = 'receivings';
+/** Photos per item line. */
 export const RECEIVING_MAX_PHOTOS = 3;
+/** How far back a PIC may backdate a receipt (days). */
+export const RECEIVING_MAX_BACKDATE_DAYS = 90;
 export const RECEIVING_MAX_LINES = 50;
 
 export function receivingPhotoUrl(path: string): string {

@@ -275,6 +275,8 @@ export interface ReceivingLine {
 export interface ReceivingPhoto {
   id: string;
   receiving_id: string;
+  /** The item line this photo belongs to; null for older per-transaction photos */
+  line_id: string | null;
   storage_path: string;
   created_at: string;
 }

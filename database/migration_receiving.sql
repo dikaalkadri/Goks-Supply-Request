@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS receiving_lines (
 CREATE TABLE IF NOT EXISTS receiving_photos (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   receiving_id  UUID NOT NULL REFERENCES receivings(id) ON DELETE CASCADE,
+  line_id       UUID REFERENCES receiving_lines(id) ON DELETE SET NULL,  -- foto milik barang ini
   storage_path  TEXT NOT NULL,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -156,6 +157,7 @@ CREATE INDEX IF NOT EXISTS idx_receivings_status      ON receivings(status);
 CREATE INDEX IF NOT EXISTS idx_receiving_lines_rcv    ON receiving_lines(receiving_id);
 CREATE INDEX IF NOT EXISTS idx_receiving_lines_item   ON receiving_lines(item_id);
 CREATE INDEX IF NOT EXISTS idx_receiving_photos_rcv   ON receiving_photos(receiving_id);
+CREATE INDEX IF NOT EXISTS idx_receiving_photos_line  ON receiving_photos(line_id);
 CREATE INDEX IF NOT EXISTS idx_receiving_audit_entity ON receiving_audit_logs(entity, entity_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_receiving_audit_time   ON receiving_audit_logs(created_at DESC);
 

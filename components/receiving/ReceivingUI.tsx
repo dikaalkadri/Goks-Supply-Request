@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { Plus, Trash2, Pencil, Ban, FilePlus2, History, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Plus, Trash2, Pencil, Ban, FilePlus2, History, XCircle, Camera, X, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import Button from '@/components/ui/Button';
@@ -9,20 +9,30 @@ import Modal from '@/components/ui/Modal';
 import { DamagePhotoGallery } from '@/components/damage/DamageUI';
 import { cn } from '@/lib/utils/cn';
 import { formatDateTime } from '@/lib/utils/format';
-import { formatQty, AUDIT_ACTION_LABEL, ROLE_SHORT_LABEL } from '@/lib/receiving/shared';
-import type { Receiving, ReceivingAuditLog, ReceivingItem, ReceivingSnapshot } from '@/types';
+import { formatQty, AUDIT_ACTION_LABEL, ROLE_SHORT_LABEL, RECEIVING_MAX_PHOTOS } from '@/lib/receiving/shared';
+import { compressConditionPhoto, validateImageFile } from '@/lib/utils/image-compress';
+import type { Receiving, ReceivingAuditLog, ReceivingItem, ReceivingPhoto, ReceivingSnapshot } from '@/types';
 
 // ---------------------------------------------------------------------------
 // Line editor (new transaction + correction)
 // ---------------------------------------------------------------------------
 
+export interface PickedPhoto { key: string; file: File; preview: string }
+
 export interface EditLine {
   key: string;
   item_id: string;
   qty: string;
+  /** Photos picked for this item (new transaction only) */
+  photos?: PickedPhoto[];
 }
 
-export const newLine = (): EditLine => ({ key: crypto.randomUUID(), item_id: '', qty: '' });
+export const newLine = (): EditLine => ({ key: crypto.randomUUID(), item_id: '', qty: '', photos: [] });
+
+/** Free the preview URLs of the given lines' photos. */
+export function revokeLinePhotos(lines: EditLine[]) {
+  lines.forEach((l) => l.photos?.forEach((p) => URL.revokeObjectURL(p.preview)));
+}
 
 /** Rows of "item (searchable dropdown) + qty + unit from master". */
 export function LineEditor({
@@ -31,19 +41,68 @@ export function LineEditor({
   onChange,
   errors = {},
   disabled,
+  withPhotos = false,
+  onBusyChange,
 }: {
   items: Pick<ReceivingItem, 'id' | 'code' | 'name' | 'category' | 'unit'>[];
   lines: EditLine[];
   onChange: (lines: EditLine[]) => void;
   errors?: Record<string, string>;
   disabled?: boolean;
+  /** Show a photo picker on every item card */
+  withPhotos?: boolean;
+  /** Called while photos are being compressed */
+  onBusyChange?: (busy: boolean) => void;
 }) {
+  const [compressingKey, setCompressingKey] = useState<string | null>(null);
+  // Latest lines, so an async photo add does not overwrite edits made meanwhile
+  const linesRef = useRef(lines);
+  useEffect(() => { linesRef.current = lines; }, [lines]);
   const options = useMemo(
     () => items.map((i) => ({ value: i.id, label: i.name, sub: [i.code, i.category, i.unit].filter(Boolean).join(' · ') })),
     [items]
   );
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const set = (key: string, patch: Partial<EditLine>) => onChange(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+
+  const addPhotos = async (key: string, files: FileList | null) => {
+    if (!files?.length) return;
+    const current = linesRef.current.find((l) => l.key === key)?.photos ?? [];
+    const room = RECEIVING_MAX_PHOTOS - current.length;
+    if (room <= 0) return void toast.error(`Maksimal ${RECEIVING_MAX_PHOTOS} foto per barang.`);
+    setCompressingKey(key);
+    onBusyChange?.(true);
+    try {
+      const added: PickedPhoto[] = [];
+      for (const file of Array.from(files).slice(0, room)) {
+        const err = validateImageFile(file);
+        if (err) { toast.error(err); continue; }
+        // Never keeps the raw camera file: skip the photo if it cannot be made small
+        let compressed: File;
+        try { compressed = await compressConditionPhoto(file); } catch (e) { toast.error(e instanceof Error ? e.message : 'Foto gagal diproses.'); continue; }
+        added.push({ key: crypto.randomUUID(), file: compressed, preview: URL.createObjectURL(compressed) });
+      }
+      const latest = linesRef.current;
+      if (!latest.some((l) => l.key === key)) { added.forEach((p) => URL.revokeObjectURL(p.preview)); return; }
+      onChange(latest.map((l) => (l.key === key ? { ...l, photos: [...(l.photos ?? []), ...added] } : l)));
+    } finally {
+      setCompressingKey(null);
+      onBusyChange?.(false);
+    }
+  };
+
+  const removePhoto = (key: string, photoKey: string) => {
+    onChange(lines.map((l) => {
+      if (l.key !== key) return l;
+      l.photos?.filter((p) => p.key === photoKey).forEach((p) => URL.revokeObjectURL(p.preview));
+      return { ...l, photos: (l.photos ?? []).filter((p) => p.key !== photoKey) };
+    }));
+  };
+
+  const removeLine = (l: EditLine) => {
+    revokeLinePhotos([l]);
+    onChange(lines.filter((x) => x.key !== l.key));
+  };
 
   return (
     <div className="space-y-3">
@@ -57,7 +116,7 @@ export function LineEditor({
                 <button
                   type="button"
                   disabled={disabled}
-                  onClick={() => onChange(lines.filter((x) => x.key !== l.key))}
+                  onClick={() => removeLine(l)}
                   className="p-1 rounded-lg text-red-500 hover:bg-red-50"
                   aria-label={`Hapus barang ${idx + 1}`}
                 >
@@ -98,6 +157,34 @@ export function LineEditor({
                 {errors[`${l.key}.qty`] && <p className="mt-1 text-xs text-red-600 font-medium">{errors[`${l.key}.qty`]}</p>}
               </div>
             </div>
+            {withPhotos && (
+              <div className="mt-3">
+                <p className="text-xs font-semibold text-gray-600 mb-1.5">
+                  Foto barang / bukti <span className="font-normal text-gray-400">(opsional, {l.photos?.length ?? 0}/{RECEIVING_MAX_PHOTOS})</span>
+                </p>
+                <div className="flex gap-2 flex-wrap">
+                  {(l.photos ?? []).map((p, i) => (
+                    <div key={p.key} className="relative w-20 h-20 rounded-xl overflow-hidden border border-gray-200 bg-white">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.preview} alt={`Foto barang ${idx + 1} ke-${i + 1}`} className="w-full h-full object-cover" />
+                      <button type="button" disabled={disabled} onClick={() => removePhoto(l.key, p.key)} className="absolute top-1 right-1 p-1 rounded-full bg-black/60 text-white" aria-label={`Hapus foto ${i + 1} barang ${idx + 1}`}>
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {(l.photos?.length ?? 0) < RECEIVING_MAX_PHOTOS && (
+                    <label className={cn(
+                      'w-20 h-20 rounded-xl border-2 border-dashed border-gray-200 bg-white flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-primary-400 hover:bg-primary-50',
+                      (compressingKey !== null || disabled) && 'opacity-60 pointer-events-none'
+                    )}>
+                      <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addPhotos(l.key, e.target.files); e.target.value = ''; }} />
+                      {compressingKey === l.key ? <Loader2 className="h-5 w-5 text-primary-500 animate-spin" /> : <Camera className="h-5 w-5 text-primary-600" />}
+                      <span className="text-[10px] text-gray-500 font-medium">{compressingKey === l.key ? 'Memproses' : 'Tambah Foto'}</span>
+                    </label>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         );
       })}
@@ -122,7 +209,11 @@ export function validateEditLines(lines: EditLine[]): Record<string, string> {
 // Read-only pieces
 // ---------------------------------------------------------------------------
 
-export function LinesTable({ lines }: { lines: { item_code: string; item_name: string; unit: string; qty: number }[] }) {
+export function LinesTable({
+  lines,
+}: {
+  lines: { id?: string; item_code: string; item_name: string; unit: string; qty: number; photos?: Pick<ReceivingPhoto, 'id' | 'storage_path'>[] }[];
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -138,8 +229,11 @@ export function LinesTable({ lines }: { lines: { item_code: string; item_name: s
               <td className="py-2 pr-3">
                 <p className="font-medium text-gray-900">{l.item_name}</p>
                 <p className="text-xs text-gray-400">{l.item_code}</p>
+                {l.photos && l.photos.length > 0 && (
+                  <div className="mt-2"><DamagePhotoGallery photos={l.photos} size="sm" /></div>
+                )}
               </td>
-              <td className="py-2 pl-3 text-right whitespace-nowrap">
+              <td className="py-2 pl-3 text-right whitespace-nowrap align-top">
                 <span className="font-semibold text-gray-900 tabular-nums">{formatQty(l.qty)}</span>{' '}
                 <span className="text-gray-500">{l.unit}</span>
               </td>
@@ -236,6 +330,8 @@ export function ReceivingDetailView({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const r = receiving;
+  const lineIds = new Set((r.receiving_lines ?? []).map((l) => l.id));
+  const looseFotos = (r.receiving_photos ?? []).filter((p) => !p.line_id || !lineIds.has(p.line_id));
 
   const openCorrect = async () => {
     setReason('');
@@ -305,7 +401,13 @@ export function ReceivingDetailView({
         )}
 
         <div className="mt-4">
-          <LinesTable lines={(r.receiving_lines ?? []).map((l) => ({ ...l, qty: Number(l.qty) }))} />
+          <LinesTable
+            lines={(r.receiving_lines ?? []).map((l) => ({
+              ...l,
+              qty: Number(l.qty),
+              photos: (r.receiving_photos ?? []).filter((p) => p.line_id === l.id),
+            }))}
+          />
         </div>
         {r.note && (
           <div className="mt-3">
@@ -326,10 +428,13 @@ export function ReceivingDetailView({
         ) : null}
       </section>
 
-      <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-gray-900 mb-3">Foto / Bukti Penerimaan</h2>
-        <DamagePhotoGallery photos={r.receiving_photos ?? []} />
-      </section>
+      {/* Older per-transaction photos, or photos of an item removed by a correction */}
+      {looseFotos.length > 0 && (
+        <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
+          <h2 className="text-sm font-bold text-gray-900 mb-3">Foto Lainnya</h2>
+          <DamagePhotoGallery photos={looseFotos} />
+        </section>
+      )}
 
       <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
         <h2 className="text-sm font-bold text-gray-900 mb-4">Riwayat & Audit Log</h2>
