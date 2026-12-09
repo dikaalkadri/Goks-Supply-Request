@@ -4,24 +4,149 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  LayoutDashboard, FileText, Package, Building2,
-  Settings, LogOut, Menu, X, ShoppingCart, Users, ClipboardList, PackageX, UserCog, PackageCheck
+  LayoutDashboard, FileText, Package, Building2, Settings, LogOut, Menu, X, ShoppingCart, Users,
+  ClipboardList, PackageX, UserCog, PackageCheck, ChevronDown, Store, Gauge, History, Boxes, ScrollText,
+  BarChart3, type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import AdminNotificationBell from '@/components/admin/AdminNotificationBell';
 
-const navItems = [
-  { href: '/admin/dashboard',        label: 'Dashboard',              icon: LayoutDashboard },
-  { href: '/admin/requests',         label: 'Permintaan',             icon: FileText },
-  { href: '/admin/damage-reports',   label: 'Laporan Kerusakan',      icon: PackageX },
-  { href: '/admin/receiving',        label: 'Penerimaan Kantor',      icon: PackageCheck },
-  { href: '/admin/purchase-history', label: 'Riwayat Pembelian',      icon: ClipboardList },
-  { href: '/admin/items',            label: 'Master Barang',          icon: Package },
-  { href: '/admin/outlets',          label: 'Outlet',                 icon: Building2 },
-  { href: '/admin/users',            label: 'Akun Outlet',            icon: Users },
-  { href: '/admin/staff',            label: 'Akun Staff',             icon: UserCog },
-  { href: '/admin/settings',         label: 'Pengaturan',             icon: Settings },
+interface NavLink { href: string; label: string; icon: LucideIcon; soon?: boolean }
+interface NavGroup { key: string; label: string; hint: string; icon: LucideIcon; items: NavLink[] }
+
+const TOP: NavLink = { href: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard };
+
+/** Menus grouped by who they serve: crew/outlet, PIC penerimaan, SPV, system. */
+const GROUPS: NavGroup[] = [
+  {
+    key: 'crew',
+    label: 'Crew & Outlet',
+    hint: 'Permintaan barang dari outlet',
+    icon: Store,
+    items: [
+      { href: '/admin/requests', label: 'Permintaan', icon: FileText },
+      { href: '/admin/damage-reports', label: 'Laporan Kerusakan', icon: PackageX },
+      { href: '/admin/purchase-history', label: 'Riwayat Pembelian', icon: ClipboardList },
+      { href: '/admin/items', label: 'Master Barang', icon: Package },
+      { href: '/admin/outlets', label: 'Outlet', icon: Building2 },
+      { href: '/admin/users', label: 'Akun Outlet', icon: Users },
+    ],
+  },
+  {
+    key: 'pic',
+    label: 'PIC Penerimaan',
+    hint: 'Barang yang diterima di kantor',
+    icon: PackageCheck,
+    items: [
+      { href: '/admin/receiving', label: 'Overview', icon: Gauge },
+      { href: '/admin/receiving/history', label: 'Riwayat Penerimaan', icon: History },
+      { href: '/admin/receiving/items', label: 'Master Barang Kantor', icon: Boxes },
+      { href: '/admin/receiving/activity', label: 'Log Aktivitas', icon: ScrollText },
+    ],
+  },
+  {
+    key: 'spv',
+    label: 'SPV',
+    hint: 'Dashboard KPI supervisor',
+    icon: BarChart3,
+    items: [{ href: '#spv-kpi', label: 'Dashboard KPI', icon: Gauge, soon: true }],
+  },
+  {
+    key: 'system',
+    label: 'Sistem',
+    hint: 'Akun & pengaturan',
+    icon: Settings,
+    items: [
+      { href: '/admin/staff', label: 'Akun Staff', icon: UserCog },
+      { href: '/admin/settings', label: 'Pengaturan', icon: Settings },
+    ],
+  },
 ];
+
+const ALL_LINKS = [TOP, ...GROUPS.flatMap((g) => g.items)].filter((l) => !l.soon);
+
+/** The menu entry for a path: the longest matching href (a transaction detail counts as Riwayat). */
+function activeHref(pathname: string): string | null {
+  const match = ALL_LINKS
+    .filter((l) => pathname === l.href || pathname.startsWith(`${l.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null;
+  if (match === '/admin/receiving' && pathname !== match) return '/admin/receiving/history';
+  return match;
+}
+
+const STORAGE_KEY = 'admin-nav-collapsed';
+
+function NavTree({ pathname, onNavigate, dark = true }: { pathname: string; onNavigate?: () => void; dark?: boolean }) {
+  const active = activeHref(pathname);
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+
+  useEffect(() => {
+    try { setCollapsed(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')); } catch { /* ignore */ }
+  }, []);
+
+  const toggle = (key: string) => setCollapsed((c) => {
+    const next = c.includes(key) ? c.filter((k) => k !== key) : [...c, key];
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+    return next;
+  });
+
+  const linkCls = (on: boolean) => cn(
+    'flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all',
+    on ? 'bg-primary-600 text-white' : dark ? 'text-gray-400 hover:text-white hover:bg-white/10' : 'text-gray-300 hover:text-white hover:bg-white/10'
+  );
+
+  return (
+    <div className="space-y-1">
+      <Link href={TOP.href} onClick={onNavigate} className={linkCls(active === TOP.href)}>
+        <TOP.icon className="h-4 w-4 flex-shrink-0" />
+        {TOP.label}
+      </Link>
+
+      {GROUPS.map((g) => {
+        const hasActive = g.items.some((i) => i.href === active);
+        // The group holding the current page always stays open
+        const open = hasActive || !collapsed.includes(g.key);
+        return (
+          <div key={g.key} className="pt-2">
+            <button
+              type="button"
+              onClick={() => toggle(g.key)}
+              aria-expanded={open}
+              title={g.hint}
+              className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-300"
+            >
+              <g.icon className={cn('h-3.5 w-3.5 flex-shrink-0', hasActive && 'text-primary-400')} />
+              <span className="flex-1 text-left">{g.label}</span>
+              <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', !open && '-rotate-90')} />
+            </button>
+            {open && (
+              <div className="mt-0.5 ml-3 pl-2 border-l border-white/10 space-y-0.5">
+                {g.items.map((i) => i.soon ? (
+                  <span key={i.href} className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-gray-600 cursor-default" title="Sedang dikembangkan">
+                    <i.icon className="h-4 w-4 flex-shrink-0" />
+                    <span className="flex-1">{i.label}</span>
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/5 text-gray-500">Segera</span>
+                  </span>
+                ) : (
+                  <Link
+                    key={i.href}
+                    href={i.href}
+                    onClick={onNavigate}
+                    aria-current={active === i.href ? 'page' : undefined}
+                    className={linkCls(active === i.href)}
+                  >
+                    <i.icon className="h-4 w-4 flex-shrink-0" />
+                    {i.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -58,6 +183,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         <div className="p-5 border-b border-white/10">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logo.png" alt="Logo" className="w-full h-full object-cover" />
             </div>
             <div>
@@ -67,22 +193,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
           </div>
         </div>
 
-        <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
-          {navItems.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all',
-                pathname.startsWith(href)
-                  ? 'bg-primary-600 text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-white/10'
-              )}
-            >
-              <Icon className="h-4 w-4 flex-shrink-0" />
-              {label}
-            </Link>
-          ))}
+        <nav className="flex-1 p-3 overflow-y-auto" aria-label="Menu admin">
+          <NavTree pathname={pathname} />
         </nav>
 
         <div className="p-3 border-t border-white/10 space-y-0.5">
@@ -111,39 +223,25 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
         <div className="flex items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 bg-primary-600 rounded-lg flex items-center justify-center overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logo.png" alt="Logo" className="w-full h-full object-cover" />
             </div>
             <span className="font-bold text-sm">Admin Panel</span>
           </div>
           <div className="flex items-center gap-1">
             <AdminNotificationBell variant="icon" />
-            <button onClick={() => setMobileOpen(!mobileOpen)} className="p-1.5 hover:bg-white/10 rounded-lg">
+            <button onClick={() => setMobileOpen(!mobileOpen)} className="p-1.5 hover:bg-white/10 rounded-lg" aria-label="Menu">
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
 
         {mobileOpen && (
-          <div className="border-t border-white/10 p-3 space-y-0.5">
-            {navItems.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                onClick={() => setMobileOpen(false)}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all',
-                  pathname.startsWith(href)
-                    ? 'bg-primary-600 text-white'
-                    : 'text-gray-300 hover:text-white hover:bg-white/10'
-                )}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </Link>
-            ))}
+          <div className="border-t border-white/10 p-3 max-h-[calc(100vh-56px)] overflow-y-auto">
+            <NavTree pathname={pathname} onNavigate={() => setMobileOpen(false)} dark={false} />
             <button
               onClick={handleLogout}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-600/20 w-full transition-all"
+              className="mt-3 flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-600/20 w-full transition-all"
             >
               <LogOut className="h-4 w-4" />
               Logout
