@@ -14,6 +14,14 @@
 -- ------------------------------------------------------------
 -- 1. Akun staff (sama dengan migration_staff_users.sql) + role 'pic'
 -- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION update_updated_at()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
 CREATE TABLE IF NOT EXISTS staff_users (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   username         TEXT NOT NULL,
@@ -43,12 +51,15 @@ CREATE TRIGGER trg_staff_users_updated_at
 
 ALTER TABLE staff_users ENABLE ROW LEVEL SECURITY;
 
--- Akun warehouse awal: PIN admin lama (settings.admin_pin_hash)
+-- Akun warehouse awal: PIN admin lama (settings.admin_pin_hash),
+-- atau PIN 123456 bila PIN lama tidak ditemukan
 INSERT INTO staff_users (username, name, role, pin_hash)
-SELECT 'warehouse', 'Warehouse', 'warehouse', s.value
-FROM settings s
-WHERE s.key = 'admin_pin_hash'
-  AND NOT EXISTS (SELECT 1 FROM staff_users WHERE role = 'warehouse');
+SELECT 'warehouse', 'Warehouse', 'warehouse',
+       COALESCE(
+         (SELECT value FROM settings WHERE key = 'admin_pin_hash'),
+         '$2b$12$3P/kYEtJnzLSKd2WaOza5ehZJ8zX1ZDJueM8XWjOK1zKXk1x4BDkK'
+       )
+WHERE NOT EXISTS (SELECT 1 FROM staff_users WHERE role = 'warehouse');
 
 -- Akun PIC awal: bambang / PIN 12345678 (wajib diganti saat login pertama)
 INSERT INTO staff_users (username, name, role, pin_hash, must_change_pin)
@@ -175,9 +186,9 @@ AS $$
   ),
   today AS (SELECT (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS d)
   SELECT json_build_object(
-    'total_transactions', (SELECT COUNT(*) FROM r),
-    'total_lines',        (SELECT COUNT(*) FROM l),
-    'total_qty',          (SELECT COALESCE(SUM(qty), 0) FROM l),
+    'total_transactions', (SELECT COUNT(*) FROM r WHERE r.day BETWEEN p_from AND p_to),
+    'total_lines',        (SELECT COUNT(*) FROM l WHERE l.day BETWEEN p_from AND p_to),
+    'total_qty',          (SELECT COALESCE(SUM(qty), 0) FROM l WHERE l.day BETWEEN p_from AND p_to),
     'today_transactions', (SELECT COUNT(*) FROM r, today WHERE r.day = today.d),
     'today_lines',        (SELECT COUNT(*) FROM l, today WHERE l.day = today.d),
     'today_qty',          (SELECT COALESCE(SUM(qty), 0) FROM l, today WHERE l.day = today.d),

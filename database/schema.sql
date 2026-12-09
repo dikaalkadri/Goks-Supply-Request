@@ -393,9 +393,9 @@ AS $$
   ),
   today AS (SELECT (NOW() AT TIME ZONE 'Asia/Jakarta')::date AS d)
   SELECT json_build_object(
-    'total_transactions', (SELECT COUNT(*) FROM r),
-    'total_lines',        (SELECT COUNT(*) FROM l),
-    'total_qty',          (SELECT COALESCE(SUM(qty), 0) FROM l),
+    'total_transactions', (SELECT COUNT(*) FROM r WHERE r.day BETWEEN p_from AND p_to),
+    'total_lines',        (SELECT COUNT(*) FROM l WHERE l.day BETWEEN p_from AND p_to),
+    'total_qty',          (SELECT COALESCE(SUM(qty), 0) FROM l WHERE l.day BETWEEN p_from AND p_to),
     'today_transactions', (SELECT COUNT(*) FROM r, today WHERE r.day = today.d),
     'today_lines',        (SELECT COUNT(*) FROM l, today WHERE l.day = today.d),
     'today_qty',          (SELECT COALESCE(SUM(qty), 0) FROM l, today WHERE l.day = today.d),
