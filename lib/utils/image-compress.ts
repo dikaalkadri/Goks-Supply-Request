@@ -1,37 +1,55 @@
 /**
- * Client-side image compression using Canvas API + browser-image-compression
+ * Client-side image compression (browser-image-compression), so Storage only
+ * ever holds small files.
  *
  * Targets (post-compression):
- *   - Condition photos : max 0.5 MB, max 1024px
- *   - Receipts         : max 0.8 MB, max 1280px
+ *   - Photos (barang, kerusakan, penerimaan): max ~250 KB, max 1024px
+ *   - Receipts / nota (text must stay readable): max ~400 KB, max 1280px
  *
- * All images are converted to WebP where supported; falls back gracefully.
+ * Tries WebP, then WebP without a worker, then JPEG. If every attempt fails
+ * the original is used only when it is already within the target; otherwise
+ * an error is thrown, so a raw multi-MB camera file is never uploaded.
  */
 import imageCompression from 'browser-image-compression';
 
 // Web Workers may be blocked in some restricted/private browsers (Samsung Internet, UC Browser)
 const supportsWebWorker = typeof Worker !== 'undefined';
 
-export async function compressConditionPhoto(file: File): Promise<File> {
-  return imageCompression(file, {
-    maxSizeMB: 0.5,
-    maxWidthOrHeight: 1024,
-    initialQuality: 0.75,
-    alwaysKeepResolution: false,
-    useWebWorker: supportsWebWorker,
-    fileType: 'image/webp',
-  });
+const PRESETS = {
+  photo: { maxSizeMB: 0.25, maxWidthOrHeight: 1024, initialQuality: 0.7 },
+  receipt: { maxSizeMB: 0.4, maxWidthOrHeight: 1280, initialQuality: 0.75 },
+} as const;
+
+export const COMPRESS_FAILED_MESSAGE = 'Foto gagal diperkecil. Coba foto lain atau ambil ulang dengan kamera.';
+
+async function compressImage(file: File, preset: keyof typeof PRESETS): Promise<File> {
+  const opts = PRESETS[preset];
+  const attempts: { fileType: string; useWebWorker: boolean }[] = [
+    { fileType: 'image/webp', useWebWorker: supportsWebWorker },
+    ...(supportsWebWorker ? [{ fileType: 'image/webp', useWebWorker: false }] : []),
+    { fileType: 'image/jpeg', useWebWorker: false },
+  ];
+  for (const a of attempts) {
+    try {
+      const out = await imageCompression(file, { ...opts, ...a, alwaysKeepResolution: false });
+      // Keep the original if it was already smaller (e.g. a tiny screenshot)
+      return out.size < file.size ? out : file;
+    } catch (err) {
+      console.warn(`[compress] ${a.fileType} (worker: ${a.useWebWorker}) failed`, err);
+    }
+  }
+  if (file.size <= opts.maxSizeMB * 1024 * 1024) return file;
+  throw new Error(COMPRESS_FAILED_MESSAGE);
 }
 
-export async function compressReceipt(file: File): Promise<File> {
-  return imageCompression(file, {
-    maxSizeMB: 0.8,
-    maxWidthOrHeight: 1280,
-    initialQuality: 0.8,
-    alwaysKeepResolution: false,
-    useWebWorker: supportsWebWorker,
-    fileType: 'image/webp',
-  });
+/** Item / damage / receiving photos: ~250 KB, 1024px. */
+export function compressConditionPhoto(file: File): Promise<File> {
+  return compressImage(file, 'photo');
+}
+
+/** Purchase receipts (nota): ~400 KB, 1280px so the text stays readable. */
+export function compressReceipt(file: File): Promise<File> {
+  return compressImage(file, 'receipt');
 }
 
 /**

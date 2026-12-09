@@ -46,14 +46,8 @@ export default function PhotoUploader({
 
       setUploading(true);
       try {
-        // Compress – fall back to original if WebP encoding fails on older devices
-        const compressed = await (type === 'photo'
-          ? compressConditionPhoto(file)
-          : compressReceipt(file)
-        ).catch((err: unknown) => {
-          console.warn('[upload] compression failed, uploading original:', err);
-          return file;
-        });
+        // Never uploads the raw camera file: throws if it cannot be made small
+        const compressed = await (type === 'photo' ? compressConditionPhoto(file) : compressReceipt(file));
 
         // Get signed URL
         const bucket = type === 'photo' ? 'request-condition-photos' : 'request-receipts';
@@ -77,7 +71,7 @@ export default function PhotoUploader({
         // Upload to Supabase Storage
         const uploadRes = await fetch(signedUrl, {
           method: 'PUT',
-          headers: { 'Content-Type': 'image/webp' },
+          headers: { 'Content-Type': compressed.type || 'image/webp' },
           body: compressed,
         });
 

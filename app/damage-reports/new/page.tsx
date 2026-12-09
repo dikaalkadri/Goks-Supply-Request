@@ -54,8 +54,9 @@ export default function NewDamageReportPage() {
       for (const file of Array.from(files).slice(0, room)) {
         const err = validateImageFile(file);
         if (err) { toast.error(err); continue; }
-        // Fall back to the original if WebP encoding fails on older devices
-        const compressed = await compressConditionPhoto(file).catch(() => file);
+        // Never keeps the raw camera file: skip the photo if it cannot be made small
+        let compressed: File;
+        try { compressed = await compressConditionPhoto(file); } catch (e) { toast.error(e instanceof Error ? e.message : 'Foto gagal diproses.'); continue; }
         added.push({ key: crypto.randomUUID(), file: compressed, preview: URL.createObjectURL(compressed) });
       }
       if (added.length > 0) {

@@ -195,10 +195,7 @@ export default function NewRequestPage() {
         }
         let step = 'compress';
         try {
-          const compressed = await compressConditionPhoto(photo.file).catch((err) => {
-            console.warn('[item-photo] compression failed, uploading original', err);
-            return photo.file;
-          });
+          const compressed = await compressConditionPhoto(photo.file);
           const storagePath = `${request_code}/item-${requestItemId}.webp`;
           step = 'signed-url';
 

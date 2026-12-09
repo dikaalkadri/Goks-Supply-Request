@@ -64,14 +64,8 @@ function ItemCard({
 
     setUploadingType(type);
     try {
-      // Compress – fall back to original if WebP encoding fails on older devices
-      const compressed = await (type === 'photo'
-        ? compressConditionPhoto(file)
-        : compressReceipt(file)
-      ).catch((err: unknown) => {
-        console.warn('[upload] compression failed, uploading original:', err);
-        return file;
-      });
+      // Never uploads the raw camera file: throws if it cannot be made small
+      const compressed = await (type === 'photo' ? compressConditionPhoto(file) : compressReceipt(file));
       const bucket = type === 'photo' ? 'request-condition-photos' : 'request-receipts';
       const fileName = `${Date.now()}-${Math.random().toString(36).substring(7)}.webp`;
       const filePath = `${request.id}/${fileName}`;
@@ -93,7 +87,7 @@ function ItemCard({
       // Upload to Supabase directly
       const uploadRes = await fetch(signedUrl, {
         method: 'PUT',
-        headers: { 'Content-Type': 'image/webp' },
+        headers: { 'Content-Type': compressed.type || 'image/webp' },
         body: compressed,
       });
 
