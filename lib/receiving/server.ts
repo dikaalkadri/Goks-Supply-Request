@@ -5,7 +5,7 @@ import { startOfDayWIB, endOfDayWIB, dateWIB } from '@/lib/utils/date-range';
 import { sanitizeSearch } from '@/lib/utils/request-query';
 import { generateReceivingCode } from '@/lib/utils/request-code';
 import { RECEIVING_MAX_BACKDATE_DAYS, RECEIVING_MAX_LINES, RECEIVING_MAX_PHOTOS, RECEIVING_PHOTO_PREFIX, receivingPhotoUrl } from '@/lib/receiving/shared';
-import type { Receiving, ReceivingSnapshot, ReceivingOverview } from '@/types';
+import type { Receiving, ReceivingSnapshot, ReceivingOverview, ReceivingStockRow, ReceivingStockSummary } from '@/types';
 
 export type Supabase = Awaited<ReturnType<typeof createAdminClient>>;
 
@@ -147,6 +147,7 @@ export interface ListParams {
   dateTo?: string;
   search?: string;
   item?: string;
+  itemId?: string;
   status?: string;
   page: number;
   limit: number;
@@ -159,6 +160,7 @@ export function readListParams(sp: URLSearchParams, maxLimit = 100): ListParams 
     dateTo: sp.get('date_to') ?? '',
     search: sanitizeSearch(sp.get('search') ?? ''),
     item: sanitizeSearch(sp.get('item') ?? ''),
+    itemId: sp.get('item_id') ?? '',
     status: sp.get('status') ?? '',
     page: Math.max(1, parseInt(sp.get('page') ?? '1') || 1),
     limit: Math.min(Math.max(1, parseInt(sp.get('limit') ?? '20') || 20), maxLimit),
@@ -169,10 +171,13 @@ const LIST_SELECT = '*, receiving_lines(id, item_id, item_code, item_name, unit,
 
 export async function listReceivings(supabase: Supabase, p: ListParams) {
   // Item filter: inner-join an alias, so the real lines list stays complete
+  const validItemId = Boolean(p.itemId && UUID_RE.test(p.itemId));
+  const hasLineMatch = Boolean(p.item || validItemId);
   let query = supabase
     .from('receivings')
-    .select(p.item ? `${LIST_SELECT}, match:receiving_lines!inner(id)` : LIST_SELECT, { count: 'exact' });
+    .select(hasLineMatch ? `${LIST_SELECT}, match:receiving_lines!inner(id)` : LIST_SELECT, { count: 'exact' });
 
+  if (validItemId) query = query.eq('match.item_id', p.itemId!);
   if (p.item) query = query.ilike('match.item_name', `%${p.item}%`);
   if (p.picId && UUID_RE.test(p.picId)) query = query.eq('pic_id', p.picId);
   if (p.status === 'active' || p.status === 'void') query = query.eq('status', p.status);
@@ -221,6 +226,160 @@ export async function getOverview(supabase: Supabase, from: string, to: string, 
 /** YYYY-MM-DD (WIB) `days` days ago, counting today as day 1. */
 export function daysAgoWIB(days: number): string {
   return dateWIB(new Date(Date.now() - (days - 1) * 86_400_000));
+}
+
+// ---------------------------------------------------------------------------
+// Incoming stock recap (aggregated from active receiving_lines)
+// ---------------------------------------------------------------------------
+
+const STOCK_PAGE_SIZE = 1000;
+const STOCK_MAX_LINES = 20_000;
+
+type JoinedReceivingRef = {
+  id: string;
+  receipt_code: string;
+  received_at: string;
+  status: string;
+  pic_id: string | null;
+};
+
+type StockLineRaw = {
+  receiving_id: string;
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  unit: string;
+  qty: number | string;
+  receiving: JoinedReceivingRef | JoinedReceivingRef[] | null;
+};
+
+/**
+ * Aggregate incoming stock per (item_id, unit) across active transactions.
+ * Voided transactions are excluded.
+ */
+export async function getReceivingStock(
+  supabase: Supabase,
+  p: { picId?: string; dateFrom?: string; dateTo?: string }
+): Promise<{
+  data: ReceivingStockRow[];
+  categories: string[];
+  summary: ReceivingStockSummary;
+  error: { code?: string; message?: string } | null;
+}> {
+  const emptySummary: ReceivingStockSummary = { item_count: 0, tx_count: 0, line_count: 0, truncated: false };
+  const fromTs = startOfDayWIB(p.dateFrom);
+  const toTs = endOfDayWIB(p.dateTo);
+
+  const allLines: StockLineRaw[] = [];
+  let truncated = false;
+
+  for (let offset = 0; offset < STOCK_MAX_LINES; offset += STOCK_PAGE_SIZE) {
+    let query = supabase
+      .from('receiving_lines')
+      .select('receiving_id, item_id, item_code, item_name, unit, qty, receiving:receivings!inner(id, receipt_code, received_at, status, pic_id)')
+      .eq('receiving.status', 'active')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + STOCK_PAGE_SIZE - 1);
+
+    if (p.picId && UUID_RE.test(p.picId)) query = query.eq('receiving.pic_id', p.picId);
+    if (fromTs) query = query.gte('receiving.received_at', fromTs);
+    if (toTs) query = query.lte('receiving.received_at', toTs);
+
+    const { data, error } = await query;
+    if (error) return { data: [], categories: [], summary: emptySummary, error };
+
+    const chunk = (data ?? []) as unknown as StockLineRaw[];
+    allLines.push(...chunk);
+    if (chunk.length < STOCK_PAGE_SIZE) break;
+    if (offset + STOCK_PAGE_SIZE >= STOCK_MAX_LINES) truncated = true;
+  }
+
+  // Enrich with category & active status from master items
+  const itemIds = [...new Set(allLines.map((l) => l.item_id))];
+  const masterById = new Map<string, { category: string | null; is_active: boolean }>();
+  for (let i = 0; i < itemIds.length; i += 500) {
+    const { data: items, error: itemsErr } = await supabase
+      .from('receiving_items')
+      .select('id, category, is_active')
+      .in('id', itemIds.slice(i, i + 500));
+    if (itemsErr) return { data: [], categories: [], summary: emptySummary, error: itemsErr };
+    for (const item of items ?? []) {
+      masterById.set(item.id, { category: item.category ?? null, is_active: item.is_active !== false });
+    }
+  }
+
+  // Aggregate by item_id + unit so mixed units are never added together
+  const buckets = new Map<string, { row: ReceivingStockRow; txIds: Set<string> }>();
+  const allTxIds = new Set<string>();
+
+  for (const line of allLines) {
+    const recv = Array.isArray(line.receiving) ? line.receiving[0] : line.receiving;
+    if (!recv || recv.status !== 'active') continue;
+    allTxIds.add(recv.id);
+
+    const key = `${line.item_id}::${line.unit}`;
+    const qty = Number(line.qty);
+    const safeQty = Number.isFinite(qty) ? qty : 0;
+    const master = masterById.get(line.item_id);
+    const existing = buckets.get(key);
+
+    if (!existing) {
+      buckets.set(key, {
+        txIds: new Set([recv.id]),
+        row: {
+          item_id: line.item_id,
+          item_code: line.item_code,
+          item_name: line.item_name,
+          category: master?.category ?? null,
+          unit: line.unit,
+          is_active: master?.is_active ?? true,
+          total_qty: Math.round(safeQty * 100) / 100,
+          tx_count: 1,
+          line_count: 1,
+          first_received_at: recv.received_at,
+          last_received_at: recv.received_at,
+          last_receipt_code: recv.receipt_code,
+          last_receiving_id: recv.id,
+        },
+      });
+    } else {
+      existing.txIds.add(recv.id);
+      existing.row.total_qty = Math.round((existing.row.total_qty + safeQty) * 100) / 100;
+      existing.row.tx_count = existing.txIds.size;
+      existing.row.line_count += 1;
+      if (Date.parse(recv.received_at) < Date.parse(existing.row.first_received_at)) {
+        existing.row.first_received_at = recv.received_at;
+      }
+      if (Date.parse(recv.received_at) > Date.parse(existing.row.last_received_at)) {
+        existing.row.last_received_at = recv.received_at;
+        existing.row.last_receipt_code = recv.receipt_code;
+        existing.row.last_receiving_id = recv.id;
+        existing.row.item_code = line.item_code;
+        existing.row.item_name = line.item_name;
+      }
+    }
+  }
+
+  const rows = [...buckets.values()]
+    .map((b) => b.row)
+    .sort((a, b) => b.total_qty - a.total_qty || a.item_name.localeCompare(b.item_name, 'id'));
+
+  const categories = [...new Set(rows.map((r) => r.category).filter((c): c is string => Boolean(c)))].sort((a, b) =>
+    a.localeCompare(b, 'id')
+  );
+
+  return {
+    data: rows,
+    categories,
+    summary: {
+      item_count: rows.length,
+      tx_count: allTxIds.size,
+      line_count: allLines.length,
+      truncated,
+    },
+    error: null,
+  };
 }
 
 // ---------------------------------------------------------------------------

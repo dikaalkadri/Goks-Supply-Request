@@ -331,3 +331,26 @@ export interface ReceivingOverview {
   today_qty: number;
   daily: { day: string; transactions: number; qty: number }[];
 }
+
+export interface ReceivingStockRow {
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  category: string | null;
+  unit: string;
+  is_active: boolean;
+  total_qty: number;
+  tx_count: number;
+  line_count: number;
+  first_received_at: string;
+  last_received_at: string;
+  last_receipt_code: string;
+  last_receiving_id: string;
+}
+
+export interface ReceivingStockSummary {
+  item_count: number;
+  tx_count: number;
+  line_count: number;
+  truncated: boolean;
+}

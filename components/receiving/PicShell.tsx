@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, PackagePlus, History, ChevronDown, KeyRound, LogOut, UserRound } from 'lucide-react';
+import { LayoutDashboard, PackagePlus, Boxes, History, ChevronDown, KeyRound, LogOut, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
 const tabs = [
   { href: '/receiving', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/receiving/new', label: 'Input Penerimaan', icon: PackagePlus },
+  { href: '/receiving/stock', label: 'Stok Masuk', icon: Boxes },
   { href: '/receiving/history', label: 'Riwayat', icon: History },
 ];
 
@@ -108,7 +109,7 @@ export default function PicShell({ children }: { children: (me: PicMe) => React.
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-5">
-        <nav aria-label="Menu penerimaan" className="grid grid-cols-3 gap-2 mb-5">
+        <nav aria-label="Menu penerimaan" className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
           {tabs.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
