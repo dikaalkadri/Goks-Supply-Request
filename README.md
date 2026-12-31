@@ -202,7 +202,8 @@ proxy.ts                    Proteksi route admin
       | 14 | `migration_receiving.sql` | Penerimaan Barang Kantor + role PIC; akun `bambang` (PIN awal `12345678`, wajib diganti). Sudah mencakup migrasi 13. |
       | 15 | `migration_receiving_line_photos.sql` | Foto penerimaan per barang (kolom `receiving_photos.line_id`) |
       | 16 | `migration_receiving_out.sql` | Barang Keluar & Barang Reject kantor + perhitungan stok + satuan besar per barang, mis. 1 dus = 600 pcs (jalankan juga di instalasi baru, setelah `seed_receiving_items.sql`) |
-      | 17 | `migration_receiving_items_accurate.sql` | Samakan Master Barang Kantor dengan 135 produk Accurate (Jenis Barang INV): kode, nama, kategori, satuan. Barang lama yang tidak ada di Accurate dinonaktifkan. Jalankan setelah migrasi 16, juga di instalasi baru |
+      | 17 | `migration_receiving_items_accurate.sql` | Samakan Master Barang Kantor dengan 135 produk Accurate (Jenis Barang INV): kode, nama, kategori; satuan pcs atau botol. Barang lama yang tidak ada di Accurate dinonaktifkan. Jalankan setelah migrasi 16, juga di instalasi baru |
+      | 18 | `migration_receiving_units.sql` | Satuan barang hanya pcs, botol, atau dus, dan semua cup punya pilihan dus (1 dus = 1000 pcs). Jalankan setelah migrasi 17, juga di instalasi baru |
 
       > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–15 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
    4. `database/seed.sql` — contoh outlet, master barang, dan PIN admin default; atau `seed_outlets.sql` untuk daftar outlet Goks! yang sebenarnya.
