@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Trash2, Pencil, Ban, FilePlus2, History, XCircle, Camera, X, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Pencil, Ban, FilePlus2, History, XCircle, Camera, Images, X, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import SearchableSelect from '@/components/ui/SearchableSelect';
 import Button from '@/components/ui/Button';
@@ -222,17 +222,27 @@ export function LineEditor({
                       </button>
                     </div>
                   ))}
-                  {(l.photos?.length ?? 0) < RECEIVING_MAX_PHOTOS && (
-                    <label className={cn(
-                      'w-20 h-20 rounded-xl border-2 border-dashed border-gray-200 bg-white flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-primary-400 hover:bg-primary-50',
-                      (compressingKey !== null || disabled) && 'opacity-60 pointer-events-none'
-                    )}>
-                      {/* capture: phones open the camera, not the gallery (`multiple` would bring the gallery back) */}
-                      <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { addPhotos(l.key, e.target.files); e.target.value = ''; }} />
-                      {compressingKey === l.key ? <Loader2 className="h-5 w-5 text-primary-500 animate-spin" /> : <Camera className="h-5 w-5 text-primary-600" />}
-                      <span className="text-[10px] text-gray-500 font-medium">{compressingKey === l.key ? 'Memproses' : 'Ambil Foto'}</span>
-                    </label>
-                  )}
+                  {(l.photos?.length ?? 0) < RECEIVING_MAX_PHOTOS && ([['Kamera', Camera], ['Galeri', Images]] as const).map(([label, Icon]) => {
+                    const camera = label === 'Kamera';
+                    const busy = camera && compressingKey === l.key;
+                    return (
+                      <label key={label} className={cn(
+                        'w-20 h-20 rounded-xl border-2 border-dashed border-gray-200 bg-white flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-primary-400 hover:bg-primary-50',
+                        (compressingKey !== null || disabled) && 'opacity-60 pointer-events-none'
+                      )}>
+                        {/* capture opens the phone's camera directly; `multiple` opens the gallery */}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          {...(camera ? { capture: 'environment' as const } : { multiple: true })}
+                          className="hidden"
+                          onChange={(e) => { addPhotos(l.key, e.target.files); e.target.value = ''; }}
+                        />
+                        {busy ? <Loader2 className="h-5 w-5 text-primary-500 animate-spin" /> : <Icon className="h-5 w-5 text-primary-600" />}
+                        <span className="text-[10px] text-gray-500 font-medium">{busy ? 'Memproses' : label}</span>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             )}

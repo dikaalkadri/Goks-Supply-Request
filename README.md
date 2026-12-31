@@ -59,7 +59,7 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 ### Sisi PIC Penerimaan (`/receiving`)
 
 - **Dashboard**: jumlah transaksi, baris barang, dan total barang diterima hari ini + riwayat terbaru.
-- **Input Barang Masuk** (`/receiving/new`): beberapa barang per transaksi (dropdown dengan pencarian dari Master Barang Kantor, jumlah, satuan otomatis dari master), catatan & maks. 3 foto opsional per barang (di HP langsung dari kamera, bukan galeri). Tanggal, jam, dan nama PIC terisi otomatis; kode transaksi `TRM-YYMMDD-XXX`.
+- **Input Barang Masuk** (`/receiving/new`): beberapa barang per transaksi (dropdown dengan pencarian dari Master Barang Kantor, jumlah, satuan otomatis dari master), catatan & maks. 3 foto opsional per barang (tombol Kamera untuk langsung memotret, atau Galeri). Tanggal, jam, dan nama PIC terisi otomatis; kode transaksi `TRM-YYMMDD-XXX`.
 - **Barang Keluar** (`/receiving/out`): catat barang yang keluar beserta tujuan/penerima, dari stok bagus atau stok reject. Kode `KLR-YYMMDD-XXX`.
 - **Barang Reject** (`/receiving/reject`): barang rusak dipindahkan dari stok bagus ke stok reject dan tetap di kantor sampai dikeluarkan. Kode `RJT-YYMMDD-XXX`.
 - Keluar & reject tidak bisa melebihi stok asalnya (gabungan semua PIC), dan bisa dibatalkan sendiri di hari yang sama dengan alasan (stok kembali).
