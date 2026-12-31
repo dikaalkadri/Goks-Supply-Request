@@ -60,6 +60,7 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 
 - **Dashboard**: jumlah transaksi, baris barang, dan total barang diterima hari ini + riwayat terbaru.
 - **Input Penerimaan** (`/receiving/new`): beberapa barang per transaksi (dropdown dengan pencarian dari Master Barang Kantor, jumlah, satuan otomatis dari master), catatan & maks. 3 foto opsional. Tanggal, jam, dan nama PIC terisi otomatis; kode transaksi `TRM-YYMMDD-XXX`.
+- **Barang Keluar** (`/receiving/out`): catat barang yang keluar beserta tujuan/penerima; jumlah tidak bisa melebihi sisa stok (masuk − keluar, gabungan semua PIC). Bisa dibatalkan sendiri di hari yang sama dengan alasan (stok kembali). Kode `KLR-YYMMDD-XXX`.
 - **Riwayat** (`/receiving/history`) & **detail**: filter tanggal, kode/catatan, nama barang. Koreksi/pembatalan transaksi sendiri hanya **di hari yang sama** (WIB), wajib dengan alasan.
 
 ### Sisi Admin (`/admin`)
@@ -162,7 +163,8 @@ proxy.ts                    Proteksi route admin
 | `staff_users` | Akun staff: role `warehouse` (admin) / `spv` / `pic`, hash PIN, wajib ganti PIN, status aktif, kunci login, versi sesi. |
 | `receiving_items` | Master Barang Kantor (terpisah dari `items`): kode `BRG-0001`, nama, kategori, satuan, aktif. |
 | `receivings`, `receiving_lines`, `receiving_photos` | Transaksi penerimaan `TRM-YYMMDD-XXX` (PIC, waktu, catatan, status aktif/dibatalkan, revisi), barang + jumlah (nama/satuan disalin saat disimpan), foto bukti. |
-| `receiving_audit_logs` | Log aktivitas penerimaan & master barang kantor; koreksi menyimpan data sebelum & sesudah. |
+| `receiving_outs`, `receiving_out_lines` | Barang keluar `KLR-YYMMDD-XXX` (PIC, tujuan, waktu, catatan, status aktif/dibatalkan), barang + jumlah. Disimpan lewat fungsi `create_receiving_out` yang mengecek sisa stok. |
+| `receiving_audit_logs` | Log aktivitas penerimaan, barang keluar & master barang kantor; koreksi menyimpan data sebelum & sesudah. |
 | `settings` | Hash PIN admin lama (hanya dipakai migrasi untuk membuat akun `warehouse` pertama). |
 
 **Storage buckets** (public): `request-condition-photos` (foto barang; foto bukti kerusakan di folder `damage-reports/`, foto penerimaan kantor di `receivings/`) dan `request-receipts` (nota).
@@ -196,6 +198,7 @@ proxy.ts                    Proteksi route admin
       | 13 | `migration_staff_users.sql` | Akun warehouse/SPV (akun `warehouse` dibuat dengan PIN admin lama) |
       | 14 | `migration_receiving.sql` | Penerimaan Barang Kantor + role PIC; akun `bambang` (PIN awal `12345678`, wajib diganti). Sudah mencakup migrasi 13. |
       | 15 | `migration_receiving_line_photos.sql` | Foto penerimaan per barang (kolom `receiving_photos.line_id`) |
+      | 16 | `migration_receiving_out.sql` | Barang Keluar kantor + perhitungan sisa stok (jalankan juga di instalasi baru) |
 
       > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–15 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
    4. `database/seed.sql` — contoh outlet, master barang, dan PIN admin default; atau `seed_outlets.sql` untuk daftar outlet Goks! yang sebenarnya.

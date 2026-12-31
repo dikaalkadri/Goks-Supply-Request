@@ -283,7 +283,7 @@ export interface ReceivingPhoto {
 
 export interface ReceivingAuditLog {
   id: string;
-  entity: 'receiving' | 'item';
+  entity: 'receiving' | 'item' | 'out';
   entity_id: string;
   entity_label: string;
   action: 'created' | 'corrected' | 'voided' | 'updated' | 'activated' | 'deactivated' | 'deleted';
@@ -353,4 +353,32 @@ export interface ReceivingStockSummary {
   tx_count: number;
   line_count: number;
   truncated: boolean;
+}
+
+/** Item with its remaining stock (total in - total out, all PICs). */
+export interface ReceivingStockItem {
+  id: string;
+  code: string;
+  name: string;
+  category: string | null;
+  unit: string;
+  stock: number;
+}
+
+/** Barang keluar kantor. */
+export interface ReceivingOut {
+  id: string;
+  out_code: string;  // KLR-YYMMDD-XXX
+  pic_id: string | null;
+  pic_name: string;
+  destination: string;
+  note: string | null;
+  status: 'active' | 'void';
+  void_reason: string | null;
+  voided_at: string | null;
+  out_at: string;
+  created_at: string;
+  receiving_out_lines?: { id: string; item_id: string; item_code: string; item_name: string; unit: string; qty: number }[];
+  /** Set by the API: whether the current user may cancel it */
+  can_void?: boolean;
 }

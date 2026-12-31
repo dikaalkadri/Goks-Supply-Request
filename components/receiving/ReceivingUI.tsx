@@ -44,7 +44,8 @@ export function LineEditor({
   withPhotos = false,
   onBusyChange,
 }: {
-  items: Pick<ReceivingItem, 'id' | 'code' | 'name' | 'category' | 'unit'>[];
+  /** `stock` (remaining quantity) is shown when present, for outgoing goods */
+  items: (Pick<ReceivingItem, 'id' | 'code' | 'name' | 'category' | 'unit'> & { stock?: number })[];
   lines: EditLine[];
   onChange: (lines: EditLine[]) => void;
   errors?: Record<string, string>;
@@ -59,7 +60,7 @@ export function LineEditor({
   const linesRef = useRef(lines);
   useEffect(() => { linesRef.current = lines; }, [lines]);
   const options = useMemo(
-    () => items.map((i) => ({ value: i.id, label: i.name, sub: [i.code, i.category, i.unit].filter(Boolean).join(' · ') })),
+    () => items.map((i) => ({ value: i.id, label: i.name, sub: [i.code, i.category, i.stock === undefined ? i.unit : `Sisa ${formatQty(i.stock)} ${i.unit}`].filter(Boolean).join(' · ') })),
     [items]
   );
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -107,7 +108,8 @@ export function LineEditor({
   return (
     <div className="space-y-3">
       {lines.map((l, idx) => {
-        const unit = byId.get(l.item_id)?.unit;
+        const item = byId.get(l.item_id);
+        const unit = item?.unit;
         return (
           <div key={l.key} className="rounded-xl border border-gray-100 bg-gray-50/60 p-3">
             <div className="flex items-center justify-between mb-2">
@@ -155,6 +157,9 @@ export function LineEditor({
                   </span>
                 </div>
                 {errors[`${l.key}.qty`] && <p className="mt-1 text-xs text-red-600 font-medium">{errors[`${l.key}.qty`]}</p>}
+                {item?.stock !== undefined && !errors[`${l.key}.qty`] && (
+                  <p className="mt-1 text-xs text-gray-500">Sisa stok: <b className="tabular-nums">{formatQty(item.stock)}</b> {unit}</p>
+                )}
               </div>
             </div>
             {withPhotos && (

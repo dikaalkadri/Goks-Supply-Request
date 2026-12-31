@@ -40,6 +40,12 @@ function Detail({ log }: { log: ReceivingAuditLog }) {
       </ul>
     );
   }
+  if (log.entity === 'out') {
+    // Outgoing goods have no admin detail page, so list the items here
+    const snap = (log.after ?? log.before) as (ReceivingSnapshot & { destination?: string }) | null;
+    if (!snap) return null;
+    return <p className="mt-1 text-xs text-gray-600">{snapText(snap)}{snap.destination && <> → <b>{snap.destination}</b></>}</p>;
+  }
   if (log.entity === 'receiving' && log.action === 'corrected' && log.before && log.after) {
     return (
       <div className="mt-1 text-xs text-gray-600 space-y-0.5">
@@ -124,7 +130,7 @@ export default function ReceivingActivityPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-gray-800">
-                        <span className="text-gray-500">{log.entity === 'item' ? 'Barang' : 'Transaksi'}</span> {label}{' '}
+                        <span className="text-gray-500">{log.entity === 'item' ? 'Barang' : log.entity === 'out' ? 'Barang keluar' : 'Transaksi'}</span> {label}{' '}
                         <span className="font-medium">{(AUDIT_ACTION_LABEL[log.action] ?? log.action).toLowerCase()}</span> oleh {log.actor_name}{' '}
                         <span className="text-gray-400">({ROLE_SHORT_LABEL[log.actor_role] ?? log.actor_role})</span>
                       </p>

@@ -51,7 +51,7 @@ export async function writeAudit(
   supabase: Supabase,
   session: StaffSession,
   entry: {
-    entity: 'receiving' | 'item';
+    entity: 'receiving' | 'item' | 'out';
     entity_id: string;
     entity_label: string;
     action: string;
@@ -392,17 +392,17 @@ const MAX_CODE_ATTEMPTS = 5;
  * Optional backdate: WIB date (YYYY-MM-DD) + time (HH:MM). Empty -> now
  * (database default). Must not be in the future nor older than the limit.
  */
-function parseReceivedAt(date: unknown, time: unknown): { value: string | null } | { error: string } {
+export function parseReceivedAt(date: unknown, time: unknown, what = 'penerimaan'): { value: string | null } | { error: string } {
   if (date == null || date === '') return { value: null };
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Tanggal penerimaan tidak valid.' };
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: `Tanggal ${what} tidak valid.` };
   const t = typeof time === 'string' && time !== '' ? time : '00:00';
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) return { error: 'Jam penerimaan tidak valid.' };
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) return { error: `Jam ${what} tidak valid.` };
 
   const at = new Date(`${date}T${t}:00+07:00`);
-  if (Number.isNaN(at.getTime()) || dateWIB(at) !== date) return { error: 'Tanggal penerimaan tidak valid.' };
-  if (at.getTime() > Date.now() + 60_000) return { error: 'Tanggal/jam penerimaan tidak boleh di masa depan.' };
+  if (Number.isNaN(at.getTime()) || dateWIB(at) !== date) return { error: `Tanggal ${what} tidak valid.` };
+  if (at.getTime() > Date.now() + 60_000) return { error: `Tanggal/jam ${what} tidak boleh di masa depan.` };
   if (date < daysAgoWIB(RECEIVING_MAX_BACKDATE_DAYS + 1)) {
-    return { error: `Tanggal penerimaan maksimal ${RECEIVING_MAX_BACKDATE_DAYS} hari ke belakang.` };
+    return { error: `Tanggal ${what} maksimal ${RECEIVING_MAX_BACKDATE_DAYS} hari ke belakang.` };
   }
   return { value: at.toISOString() };
 }

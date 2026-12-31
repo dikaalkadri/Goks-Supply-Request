@@ -14,7 +14,9 @@ export async function GET(req: NextRequest) {
 
   const supabase = await createAdminClient();
   let query = supabase.from('receiving_audit_logs').select('*', { count: 'exact' });
-  if (entity === 'receiving' || entity === 'item') query = query.eq('entity', entity);
+  // "Transaksi" covers both incoming and outgoing goods
+  if (entity === 'receiving') query = query.in('entity', ['receiving', 'out']);
+  else if (entity === 'item') query = query.eq('entity', 'item');
   const { data, error, count } = await query
     .order('created_at', { ascending: false })
     .range((page - 1) * limit, page * limit - 1);
