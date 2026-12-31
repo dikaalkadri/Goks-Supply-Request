@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
-import { requireStaff, dbError, fail, writeAudit, UUID_RE } from '@/lib/receiving/server';
+import { requireStaff, dbError, fail, readPack, writeAudit, UUID_RE } from '@/lib/receiving/server';
 
 type Params = { params: Promise<{ id: string }> };
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 
-// PATCH: { name?, category?, unit?, is_active? }. Past transactions keep the
+// PATCH: { name?, category?, unit?, pack_unit?, pack_size?, is_active? }. Past transactions keep the
 // name/unit they were saved with (snapshot), so edits never rewrite history.
 export async function PATCH(req: NextRequest, { params }: Params) {
   const { id } = await params;
@@ -34,6 +34,16 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (!unit) return fail('Satuan wajib diisi.');
     if (unit !== current.unit) update.unit = unit;
   }
+  if (body.unit !== undefined || body.pack_unit !== undefined || body.pack_size !== undefined) {
+    const now = { pack_unit: current.pack_unit ?? null, pack_size: current.pack_size == null ? null : Number(current.pack_size) };
+    const checked = readPack(
+      { pack_unit: body.pack_unit === undefined ? now.pack_unit : body.pack_unit, pack_size: body.pack_size === undefined ? now.pack_size : body.pack_size },
+      String(update.unit ?? current.unit)
+    );
+    if ('error' in checked) return fail(checked.error);
+    if (checked.pack.pack_unit !== now.pack_unit) update.pack_unit = checked.pack.pack_unit;
+    if (checked.pack.pack_size !== now.pack_size) update.pack_size = checked.pack.pack_size;
+  }
   if (body.is_active !== undefined && Boolean(body.is_active) !== current.is_active) update.is_active = Boolean(body.is_active);
   if (Object.keys(update).length === 0) return fail('Tidak ada perubahan.');
 
@@ -44,7 +54,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 
   const onlyStatus = Object.keys(update).length === 1 && 'is_active' in update;
-  const before = Object.fromEntries(Object.keys(update).map((k) => [k, current[k]]));
+  const before = Object.fromEntries(Object.keys(update).map((k) => [k, current[k] ?? null]));
   await writeAudit(supabase, auth.session, {
     entity: 'item', entity_id: id, entity_label: `${data.code} ${data.name}`,
     action: onlyStatus ? (update.is_active ? 'activated' : 'deactivated') : 'updated',

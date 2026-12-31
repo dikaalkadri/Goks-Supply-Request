@@ -10,7 +10,7 @@ import { LoadingState, EmptyState } from '@/components/ui/States';
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/utils/cn';
 import { formatDateTime } from '@/lib/utils/format';
-import { AUDIT_ACTION_LABEL, ROLE_SHORT_LABEL, formatQty } from '@/lib/receiving/shared';
+import { AUDIT_ACTION_LABEL, ROLE_SHORT_LABEL, formatQty, packText } from '@/lib/receiving/shared';
 import type { ReceivingAuditLog, ReceivingSnapshot } from '@/types';
 
 const LIMIT = 30;
@@ -21,12 +21,12 @@ const ICONS: Record<string, typeof FilePlus2> = {
 };
 const OUT_LABEL: Record<string, string> = { out: 'Barang keluar', reject: 'Barang reject', reject_out: 'Reject keluar' };
 const outLabel = (log: ReceivingAuditLog) => OUT_LABEL[((log.after ?? log.before) as { kind?: string } | null)?.kind ?? 'out'];
-const FIELD_LABEL: Record<string, string> = { name: 'Nama', category: 'Kategori', unit: 'Satuan', is_active: 'Status' };
+const FIELD_LABEL: Record<string, string> = { name: 'Nama', category: 'Kategori', unit: 'Satuan', pack_unit: 'Satuan besar', pack_size: 'Isi satuan besar', is_active: 'Status' };
 
 const fieldValue = (k: string, v: unknown) =>
   k === 'is_active' ? (v ? 'Aktif' : 'Nonaktif') : v === null || v === undefined || v === '' ? '-' : String(v);
 
-const snapText = (s: ReceivingSnapshot) => s.lines.map((l) => `${l.item_name} ${formatQty(l.qty)} ${l.unit}`).join(', ');
+const snapText = (s: ReceivingSnapshot) => s.lines.map((l) => `${l.item_name} ${formatQty(l.qty)} ${l.unit}${packText(l.qty, l) && ` (${packText(l.qty, l)})`}`).join(', ');
 
 function Detail({ log }: { log: ReceivingAuditLog }) {
   if (log.entity === 'item' && log.action === 'updated' && log.before && log.after) {
@@ -44,9 +44,18 @@ function Detail({ log }: { log: ReceivingAuditLog }) {
   }
   if (log.entity === 'out') {
     // Outgoing goods have no admin detail page, so list the items here
-    const snap = (log.after ?? log.before) as (ReceivingSnapshot & { destination?: string; reject_reason?: string }) | null;
-    if (!snap) return null;
-    return <p className="mt-1 text-xs text-gray-600">{snapText(snap)}{snap.destination && <> → <b>{snap.destination}</b></>}{snap.reject_reason && <> · {snap.reject_reason}</>}</p>;
+    type OutSnapshot = ReceivingSnapshot & { destination?: string; reject_reason?: string };
+    const line = (s: OutSnapshot) => <>{snapText(s)}{s.destination && <> → <b>{s.destination}</b></>}{s.reject_reason && <> · {s.reject_reason}</>}</>;
+    if (log.action === 'corrected' && log.before && log.after) {
+      return (
+        <div className="mt-1 text-xs text-gray-600 space-y-0.5">
+          <p><span className="text-gray-400">Sebelum:</span> {line(log.before as OutSnapshot)}</p>
+          <p><span className="text-gray-400">Sesudah:</span> {line(log.after as OutSnapshot)}</p>
+        </div>
+      );
+    }
+    const snap = (log.after ?? log.before) as OutSnapshot | null;
+    return snap && <p className="mt-1 text-xs text-gray-600">{line(snap)}</p>;
   }
   if (log.entity === 'receiving' && log.action === 'corrected' && log.before && log.after) {
     return (

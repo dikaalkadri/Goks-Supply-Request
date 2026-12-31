@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { CheckCircle2, Save, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { type PicMe } from '@/components/receiving/PicShell';
-import { LineEditor, newLine, validateEditLines, type EditLine } from '@/components/receiving/ReceivingUI';
+import { LineEditor, lineQty, linesPayload, newLine, validateEditLines, withoutLineErrors, type EditLine } from '@/components/receiving/ReceivingUI';
 import WhenFields from '@/components/receiving/WhenFields';
 import Button from '@/components/ui/Button';
 import { LoadingState } from '@/components/ui/States';
@@ -39,10 +39,10 @@ const TEXT = {
 };
 
 /** Quantity errors for items asked for more than their stock (same item on several lines is added up). */
-function stockErrors(lines: EditLine[], items: ReceivingStockItem[]): Record<string, string> {
+export function stockErrors(lines: EditLine[], items: ReceivingStockItem[]): Record<string, string> {
   const byId = new Map(items.map((i) => [i.id, i]));
   const total = new Map<string, number>();
-  lines.forEach((l) => total.set(l.item_id, Math.round(((total.get(l.item_id) ?? 0) + Number(l.qty)) * 100) / 100));
+  lines.forEach((l) => total.set(l.item_id, Math.round(((total.get(l.item_id) ?? 0) + lineQty(l, byId.get(l.item_id))) * 100) / 100));
   const e: Record<string, string> = {};
   for (const l of lines) {
     const item = byId.get(l.item_id);
@@ -126,7 +126,7 @@ export default function OutForm({ me, view, initialSource = 'good' }: { me: PicM
             ? { kind: 'reject', reject_reason: target.trim() }
             : { kind: source === 'reject' ? 'reject_out' : 'out', destination: target.trim() }),
           note: note.trim(),
-          lines: lines.map((l) => ({ item_id: l.item_id, qty: Number(l.qty) })),
+          lines: linesPayload(lines, items),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -206,7 +206,7 @@ export default function OutForm({ me, view, initialSource = 'good' }: { me: PicM
               : 'Belum ada barang dengan sisa stok. Catat dulu barang yang datang lewat menu Masuk.'}
           </p>
         ) : (
-          <LineEditor items={items} lines={lines} onChange={setLines} errors={errors} disabled={saving} />
+          <LineEditor items={items} lines={lines} onChange={(l) => { setLines(l); setErrors(withoutLineErrors); }} errors={errors} disabled={saving} />
         )}
         <p className="mt-3 text-xs text-gray-400">Hanya barang yang masih ada di stok {source === 'reject' ? 'reject' : 'bagus'} yang muncul di daftar.</p>
       </div>

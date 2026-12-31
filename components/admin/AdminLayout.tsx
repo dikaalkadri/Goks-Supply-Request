@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard, FileText, Package, Building2, Settings, LogOut, Menu, X, ShoppingCart, Users,
   ClipboardList, PackageX, UserCog, PackageCheck, ChevronDown, Store, Gauge, History, Boxes, ScrollText,
-  BarChart3, type LucideIcon,
+  BarChart3, PackageMinus, Warehouse, type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 import AdminNotificationBell from '@/components/admin/AdminNotificationBell';
@@ -35,11 +35,14 @@ const GROUPS: NavGroup[] = [
   {
     key: 'pic',
     label: 'PIC Penerimaan',
-    hint: 'Barang yang diterima di kantor',
+    hint: 'Barang masuk, keluar, dan reject di kantor',
     icon: PackageCheck,
     items: [
       { href: '/admin/receiving', label: 'Overview', icon: Gauge },
       { href: '/admin/receiving/history', label: 'Riwayat Penerimaan', icon: History },
+      { href: '/admin/receiving/out', label: 'Barang Keluar', icon: PackageMinus },
+      { href: '/admin/receiving/reject', label: 'Barang Reject', icon: PackageX },
+      { href: '/admin/receiving/stock', label: 'Stok Barang', icon: Warehouse },
       { href: '/admin/receiving/items', label: 'Master Barang Kantor', icon: Boxes },
       { href: '/admin/receiving/activity', label: 'Log Aktivitas', icon: ScrollText },
     ],
@@ -251,7 +254,7 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 lg:ml-60 pt-14 lg:pt-0 min-h-screen">
+      <main className="flex-1 min-w-0 lg:ml-60 pt-14 lg:pt-0 min-h-screen">
         {children}
       </main>
     </div>

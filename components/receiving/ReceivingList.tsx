@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ChevronRight, Camera } from 'lucide-react';
-import { StatusPill } from '@/components/receiving/ReceivingUI';
+import { PackNote, StatusPill } from '@/components/receiving/ReceivingUI';
 import { formatDateShort, formatTime } from '@/lib/utils/format';
 import { formatQty } from '@/lib/receiving/shared';
 import type { Receiving } from '@/types';
@@ -29,7 +29,7 @@ export default function ReceivingList({ rows, hrefBase, showPic = false }: { row
                   <ul className={`mt-1.5 text-sm text-gray-800 space-y-0.5 ${r.status === 'void' ? 'line-through' : ''}`}>
                     {shown.map((l) => (
                       <li key={l.id} className="truncate">
-                        {l.item_name} — <span className="font-semibold tabular-nums">{formatQty(l.qty)}</span> {l.unit}
+                        {l.item_name} — <span className="font-semibold tabular-nums">{formatQty(l.qty)}</span> {l.unit}<PackNote qty={l.qty} item={l} />
                       </li>
                     ))}
                     {lines.length > shown.length && <li className="text-xs text-gray-400">+{lines.length - shown.length} barang lain</li>}

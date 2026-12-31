@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { CheckCircle2, Save, RotateCcw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import PicShell, { type PicMe } from '@/components/receiving/PicShell';
-import { LineEditor, newLine, revokeLinePhotos, validateEditLines, type EditLine, type PickedPhoto } from '@/components/receiving/ReceivingUI';
+import { LineEditor, linesPayload, newLine, revokeLinePhotos, validateEditLines, withoutLineErrors, type EditLine, type PickedPhoto } from '@/components/receiving/ReceivingUI';
 import WhenFields from '@/components/receiving/WhenFields';
 import Button from '@/components/ui/Button';
 import type { ReceivingItem } from '@/types';
@@ -92,7 +92,7 @@ function ReceivingForm({ me }: { me: PicMe }) {
           received_date: recvDate || undefined,
           received_time: recvDate ? recvTime || '00:00' : undefined,
           note: note.trim(),
-          lines: lines.map((l) => ({ item_id: l.item_id, qty: Number(l.qty), photo_paths: pathsByLine.get(l.key) ?? [] })),
+          lines: linesPayload(lines, items).map((p, i) => ({ ...p, photo_paths: pathsByLine.get(lines[i].key) ?? [] })),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -143,7 +143,7 @@ function ReceivingForm({ me }: { me: PicMe }) {
             Master barang masih kosong. Minta Warehouse menambahkan barang terlebih dahulu.
           </p>
         ) : (
-          <LineEditor items={items} lines={lines} onChange={setLines} errors={errors} disabled={saving} withPhotos onBusyChange={setCompressing} />
+          <LineEditor items={items} lines={lines} onChange={(l) => { setLines(l); setErrors(withoutLineErrors); }} errors={errors} disabled={saving} withPhotos onBusyChange={setCompressing} />
         )}
         <p className="mt-3 text-xs text-gray-400">Barang tidak ada di daftar? Hubungi Warehouse untuk menambahkannya ke master barang.</p>
       </div>

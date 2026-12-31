@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { requireStaff, dbError, getReceivingStock } from '@/lib/receiving/server';
+import type { ReceivingBalance } from '@/types';
 
 // GET: incoming stock recap per item for the logged-in PIC (active transactions only).
 // Optional query params: date_from, date_to (YYYY-MM-DD, WIB), search, category, sort.
@@ -26,11 +27,11 @@ export async function GET(req: NextRequest) {
   // Current stock per item, in the item's master unit. Optional: the recap still
   // works when migration_receiving_out.sql has not been run.
   const { data: balances } = await supabase.rpc('receiving_stock_balance');
-  const byItem = new Map(((balances ?? []) as { id: string; unit: string; stock: number; reject_stock: number }[]).map((b) => [`${b.id}::${b.unit}`, b]));
+  const byItem = new Map(((balances ?? []) as ReceivingBalance[]).map((b) => [`${b.id}::${b.unit}`, b]));
 
   let rows = allRows.map((r) => {
     const b = byItem.get(`${r.item_id}::${r.unit}`);
-    return b ? { ...r, stock: Number(b.stock), reject_stock: Number(b.reject_stock) } : r;
+    return b ? { ...r, stock: Number(b.stock), reject_stock: Number(b.reject_stock), qty_out: b.qty_out == null ? null : Number(b.qty_out) } : r;
   });
   if (category) {
     rows = rows.filter((r) => (r.category ?? '') === category);

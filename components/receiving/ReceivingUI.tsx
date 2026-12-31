@@ -9,9 +9,9 @@ import Modal from '@/components/ui/Modal';
 import { DamagePhotoGallery } from '@/components/damage/DamageUI';
 import { cn } from '@/lib/utils/cn';
 import { formatDateTime } from '@/lib/utils/format';
-import { formatQty, AUDIT_ACTION_LABEL, ROLE_SHORT_LABEL, RECEIVING_MAX_PHOTOS } from '@/lib/receiving/shared';
+import { formatQty, packText, AUDIT_ACTION_LABEL, ROLE_SHORT_LABEL, RECEIVING_MAX_PHOTOS } from '@/lib/receiving/shared';
 import { compressConditionPhoto, validateImageFile } from '@/lib/utils/image-compress';
-import type { Receiving, ReceivingAuditLog, ReceivingItem, ReceivingPhoto, ReceivingSnapshot } from '@/types';
+import type { Receiving, ReceivingAuditLog, ReceivingItem, ReceivingPack, ReceivingPhoto, ReceivingSnapshot } from '@/types';
 
 // ---------------------------------------------------------------------------
 // Line editor (new transaction + correction)
@@ -23,18 +23,36 @@ export interface EditLine {
   key: string;
   item_id: string;
   qty: string;
+  /** qty was typed in the item's larger unit (dus) */
+  pack?: boolean;
   /** Photos picked for this item (new transaction only) */
   photos?: PickedPhoto[];
 }
 
 export const newLine = (): EditLine => ({ key: crypto.randomUUID(), item_id: '', qty: '', photos: [] });
 
+/** Typed quantity in the item's own unit: 2 dus -> 1200 pcs. */
+export const lineQty = (l: EditLine, item?: ReceivingPack): number =>
+  l.pack && item?.pack_size ? Math.round(Number(l.qty) * Number(item.pack_size) * 100) / 100 : Number(l.qty);
+
+/** Lines as the APIs expect them, quantities in the item's own unit. */
+export function linesPayload(lines: EditLine[], items: ({ id: string } & ReceivingPack)[]) {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return lines.map((l) => ({ item_id: l.item_id, qty: lineQty(l, byId.get(l.item_id)) }));
+}
+
+/** " (2 dus + 50 pcs)" after a quantity, when the item has a larger unit. */
+export function PackNote({ qty, item }: { qty: number | string; item: ReceivingPack & { unit: string } }) {
+  const t = packText(qty, item);
+  return t ? <span className="font-normal text-gray-500"> ({t})</span> : null;
+}
+
 /** Free the preview URLs of the given lines' photos. */
 export function revokeLinePhotos(lines: EditLine[]) {
   lines.forEach((l) => l.photos?.forEach((p) => URL.revokeObjectURL(p.preview)));
 }
 
-/** Rows of "item (searchable dropdown) + qty + unit from master". */
+/** Rows of "item (searchable dropdown) + qty + unit from master"; pcs or dus when the item has a larger unit. */
 export function LineEditor({
   items,
   lines,
@@ -45,7 +63,7 @@ export function LineEditor({
   onBusyChange,
 }: {
   /** `stock` (remaining quantity) is shown when present, for outgoing goods */
-  items: (Pick<ReceivingItem, 'id' | 'code' | 'name' | 'category' | 'unit'> & { stock?: number })[];
+  items: (Pick<ReceivingItem, 'id' | 'code' | 'name' | 'category' | 'unit' | 'pack_unit' | 'pack_size'> & { stock?: number })[];
   lines: EditLine[];
   onChange: (lines: EditLine[]) => void;
   errors?: Record<string, string>;
@@ -110,6 +128,11 @@ export function LineEditor({
       {lines.map((l, idx) => {
         const item = byId.get(l.item_id);
         const unit = item?.unit;
+        const hasPack = Boolean(item?.pack_unit && item.pack_size);
+        const qtyErr = errors[`${l.key}.qty`];
+        const base = lineQty(l, item);
+        // The other way to say the typed quantity, so a wrong unit is noticed
+        const same = !hasPack || !(base > 0) ? '' : l.pack ? `${formatQty(base)} ${unit}` : packText(base, item!);
         return (
           <div key={l.key} className="rounded-xl border border-gray-100 bg-gray-50/60 p-3">
             <div className="flex items-center justify-between mb-2">
@@ -126,13 +149,13 @@ export function LineEditor({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_11rem] gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_14rem] gap-2">
               <SearchableSelect
                 placeholder="Cari & pilih nama barang"
                 options={options}
                 value={l.item_id}
                 disabled={disabled}
-                onChange={(v) => set(l.key, { item_id: v })}
+                onChange={(v) => set(l.key, { item_id: v, pack: false })}
                 error={errors[`${l.key}.item`]}
               />
               <div>
@@ -149,16 +172,38 @@ export function LineEditor({
                     aria-label={`Jumlah barang ${idx + 1}`}
                     className={cn(
                       'w-full min-w-0 px-3 py-3 rounded-l-xl border text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary-500',
-                      errors[`${l.key}.qty`] ? 'border-red-400 bg-red-50' : 'border-gray-200'
+                      qtyErr ? 'border-red-400 bg-red-50' : 'border-gray-200'
                     )}
                   />
-                  <span className="px-3 py-3 rounded-r-xl border border-l-0 border-gray-200 bg-gray-100 text-sm text-gray-600 min-w-[4rem] text-center">
-                    {unit ?? 'satuan'}
-                  </span>
+                  {hasPack ? (
+                    <div role="group" aria-label={`Satuan barang ${idx + 1}`} className="flex flex-shrink-0 rounded-r-xl border border-l-0 border-gray-200 overflow-hidden">
+                      {[false, true].map((pack) => (
+                        <button
+                          key={String(pack)}
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed={Boolean(l.pack) === pack}
+                          onClick={() => set(l.key, { pack })}
+                          className={cn('px-3 min-w-[3rem] text-sm', Boolean(l.pack) === pack ? 'bg-primary-600 font-semibold text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200')}
+                        >
+                          {pack ? item!.pack_unit : unit}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="px-3 py-3 rounded-r-xl border border-l-0 border-gray-200 bg-gray-100 text-sm text-gray-600 min-w-[4rem] text-center">
+                      {unit ?? 'satuan'}
+                    </span>
+                  )}
                 </div>
-                {errors[`${l.key}.qty`] && <p className="mt-1 text-xs text-red-600 font-medium">{errors[`${l.key}.qty`]}</p>}
-                {item?.stock !== undefined && !errors[`${l.key}.qty`] && (
-                  <p className="mt-1 text-xs text-gray-500">Sisa stok: <b className="tabular-nums">{formatQty(item.stock)}</b> {unit}</p>
+                {qtyErr && <p className="mt-1 text-xs text-red-600 font-medium">{qtyErr}</p>}
+                {hasPack && (
+                  <p className="mt-1 text-xs text-gray-500">
+                    {same ? <>= <b className="text-gray-700 tabular-nums">{same}</b></> : `1 ${item!.pack_unit} = ${formatQty(item!.pack_size!)} ${unit}`}
+                  </p>
+                )}
+                {item?.stock !== undefined && !qtyErr && (
+                  <p className="mt-1 text-xs text-gray-500">Sisa stok: <b className="tabular-nums">{formatQty(item.stock)}</b> {unit}<PackNote qty={item.stock} item={item} /></p>
                 )}
               </div>
             </div>
@@ -200,6 +245,9 @@ export function LineEditor({
   );
 }
 
+/** Line errors are cleared on every edit (one quantity can fix several lines) and checked again on save. */
+export const withoutLineErrors = (e: Record<string, string>) => Object.fromEntries(Object.entries(e).filter(([k]) => !k.includes('.')));
+
 /** Client-side check; returns error map keyed by `<lineKey>.item|qty`. */
 export function validateEditLines(lines: EditLine[]): Record<string, string> {
   const e: Record<string, string> = {};
@@ -217,7 +265,7 @@ export function validateEditLines(lines: EditLine[]): Record<string, string> {
 export function LinesTable({
   lines,
 }: {
-  lines: { id?: string; item_code: string; item_name: string; unit: string; qty: number; photos?: Pick<ReceivingPhoto, 'id' | 'storage_path'>[] }[];
+  lines: ({ id?: string; item_code: string; item_name: string; unit: string; qty: number; photos?: Pick<ReceivingPhoto, 'id' | 'storage_path'>[] } & ReceivingPack)[];
 }) {
   return (
     <div className="overflow-x-auto">
@@ -241,6 +289,7 @@ export function LinesTable({
               <td className="py-2 pl-3 text-right whitespace-nowrap align-top">
                 <span className="font-semibold text-gray-900 tabular-nums">{formatQty(l.qty)}</span>{' '}
                 <span className="text-gray-500">{l.unit}</span>
+                {packText(l.qty, l) && <p className="text-xs text-gray-400">{packText(l.qty, l)}</p>}
               </td>
             </tr>
           ))}
@@ -267,7 +316,7 @@ function SnapshotBox({ title, snap, tone }: { title: string; snap: ReceivingSnap
       <ul className="text-sm space-y-0.5">
         {snap.lines.map((l, i) => (
           <li key={i} className={cn(tone === 'old' && 'text-gray-500')}>
-            {l.item_name} — <span className="font-semibold tabular-nums">{formatQty(l.qty)}</span> {l.unit}
+            {l.item_name} — <span className="font-semibold tabular-nums">{formatQty(l.qty)}</span> {l.unit}<PackNote qty={l.qty} item={l} />
           </li>
         ))}
       </ul>
@@ -353,7 +402,7 @@ export function ReceivingDetailView({
       const known = new Set(list.map((i) => i.id));
       const extra = (r.receiving_lines ?? [])
         .filter((l) => !known.has(l.item_id))
-        .map((l) => ({ id: l.item_id, code: l.item_code, name: `${l.item_name} (nonaktif)`, category: null, unit: l.unit } as ReceivingItem));
+        .map((l) => ({ id: l.item_id, code: l.item_code, name: `${l.item_name} (nonaktif)`, category: null, unit: l.unit, pack_unit: l.pack_unit, pack_size: l.pack_size } as ReceivingItem));
       setItems([...list.filter((i) => i.is_active !== false || onTx.has(i.id)), ...extra]);
     } catch {
       toast.error('Gagal memuat master barang.');
@@ -370,7 +419,7 @@ export function ReceivingDetailView({
       const e = validateEditLines(lines);
       setErrors(e);
       if (Object.keys(e).length > 0) return;
-      body = { action: 'correct', reason: reason.trim(), note, lines: lines.map((l) => ({ item_id: l.item_id, qty: Number(l.qty) })) };
+      body = { action: 'correct', reason: reason.trim(), note, lines: linesPayload(lines, items) };
     }
     setSaving(true);
     try {
@@ -450,7 +499,7 @@ export function ReceivingDetailView({
         <div className="space-y-4">
           {mode === 'correct' ? (
             <>
-              <LineEditor items={items} lines={lines} onChange={setLines} errors={errors} disabled={saving} />
+              <LineEditor items={items} lines={lines} onChange={(l) => { setLines(l); setErrors(withoutLineErrors); }} errors={errors} disabled={saving} />
               <div>
                 <label htmlFor="corr-note" className="block text-sm font-semibold text-gray-700 mb-1.5">Catatan</label>
                 <textarea id="corr-note" rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />

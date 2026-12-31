@@ -4,8 +4,8 @@ import { getStaffSession, LEGACY_ADMIN_ID, type StaffRole, type StaffSession } f
 import { startOfDayWIB, endOfDayWIB, dateWIB } from '@/lib/utils/date-range';
 import { sanitizeSearch } from '@/lib/utils/request-query';
 import { generateReceivingCode } from '@/lib/utils/request-code';
-import { RECEIVING_MAX_BACKDATE_DAYS, RECEIVING_MAX_LINES, RECEIVING_MAX_PHOTOS, RECEIVING_PHOTO_PREFIX, receivingPhotoUrl } from '@/lib/receiving/shared';
-import type { Receiving, ReceivingSnapshot, ReceivingOverview, ReceivingStockRow, ReceivingStockSummary } from '@/types';
+import { RECEIVING_MAX_BACKDATE_DAYS, RECEIVING_MAX_LINES, RECEIVING_MAX_PHOTOS, RECEIVING_PHOTO_PREFIX, packText, receivingPhotoUrl } from '@/lib/receiving/shared';
+import type { Receiving, ReceivingPack, ReceivingSnapshot, ReceivingOverview, ReceivingStockRow, ReceivingStockSummary } from '@/types';
 
 export type Supabase = Awaited<ReturnType<typeof createAdminClient>>;
 
@@ -26,6 +26,7 @@ export const fail = (error: string, status = 400) => NextResponse.json({ error }
 /** Failed query → JSON error (migration hint when the tables are missing). */
 export function dbError(error: { code?: string; message?: string }, fallback: string) {
   if (isMissingTable(error)) return fail(MIGRATION_HINT, 503);
+  if (isMissingColumn(error) && error.message?.includes('pack_')) return fail('Satuan besar (dus) belum diaktifkan (jalankan migration_receiving_out.sql).', 503);
   if (isMissingColumn(error)) return fail('Foto per barang belum diaktifkan (jalankan migration_receiving_line_photos.sql).', 503);
   console.error(fallback, error);
   return fail(fallback, 500);
@@ -77,7 +78,27 @@ export async function writeAudit(
 // ---------------------------------------------------------------------------
 
 type LineInput = { item_id?: unknown; qty?: unknown };
-export type CleanLine = { item_id: string; item_code: string; item_name: string; unit: string; qty: number };
+export type CleanLine = { item_id: string; item_code: string; item_name: string; unit: string; qty: number } & ReceivingPack;
+
+/** Larger unit as stored on a line; nothing at all when the item has none. */
+const packOf = (i: ReceivingPack): ReceivingPack => (i.pack_unit && i.pack_size ? { pack_unit: i.pack_unit, pack_size: Number(i.pack_size) } : {});
+
+/** Line content kept in the audit log. */
+export const lineSnapshot = (l: Omit<CleanLine, 'item_id'>) => ({
+  item_code: l.item_code, item_name: l.item_name, unit: l.unit, qty: Number(l.qty), ...packOf(l),
+});
+
+/** Larger unit from the master form: { pack_unit, pack_size }, both empty = none. */
+export function readPack(body: { pack_unit?: unknown; pack_size?: unknown }, unit: string): { pack: { pack_unit: string | null; pack_size: number | null } } | { error: string } {
+  const pack_unit = typeof body.pack_unit === 'string' ? body.pack_unit.trim().replace(/\s+/g, ' ').slice(0, 30).toLowerCase() : '';
+  const empty = body.pack_size == null || body.pack_size === '';
+  if (!pack_unit && empty) return { pack: { pack_unit: null, pack_size: null } };
+  const pack_size = Math.round(Number(body.pack_size) * 100) / 100;
+  if (!pack_unit || empty) return { error: 'Isi satuan besar dan jumlah isinya, atau kosongkan keduanya.' };
+  if (!(pack_size > 1) || pack_size > 1_000_000) return { error: 'Isi satuan besar harus lebih dari 1.' };
+  if (pack_unit === unit) return { error: 'Satuan besar harus berbeda dari satuan utama.' };
+  return { pack: { pack_unit, pack_size } };
+}
 
 /**
  * Validate submitted lines against the master. Items must be active, except
@@ -104,7 +125,7 @@ export async function validateLines(
 
   const { data: items, error } = await supabase
     .from('receiving_items')
-    .select('id, code, name, unit, is_active')
+    .select('*')
     .in('id', [...merged.keys()]);
   if (error) return { error: 'Gagal memeriksa master barang.' };
 
@@ -115,15 +136,15 @@ export async function validateLines(
     if (!item || (!item.is_active && !keepIds.has(id))) {
       return { error: `Barang ${item?.name ?? ''} tidak ada / sudah dinonaktifkan di master barang.`.replace('  ', ' ') };
     }
-    lines.push({ item_id: id, item_code: item.code, item_name: item.name, unit: item.unit, qty });
+    lines.push({ item_id: id, item_code: item.code, item_name: item.name, unit: item.unit, qty, ...packOf(item) });
   }
   return { lines };
 }
 
-export function snapshotOf(r: { note: string | null; receiving_lines?: { item_code: string; item_name: string; unit: string; qty: number }[] }): ReceivingSnapshot {
+export function snapshotOf(r: { note: string | null; receiving_lines?: Omit<CleanLine, 'item_id'>[] }): ReceivingSnapshot {
   return {
     note: r.note,
-    lines: (r.receiving_lines ?? []).map((l) => ({ item_code: l.item_code, item_name: l.item_name, unit: l.unit, qty: Number(l.qty) })),
+    lines: (r.receiving_lines ?? []).map(lineSnapshot),
   };
 }
 
@@ -167,7 +188,7 @@ export function readListParams(sp: URLSearchParams, maxLimit = 100): ListParams 
   };
 }
 
-const LIST_SELECT = '*, receiving_lines(id, item_id, item_code, item_name, unit, qty), receiving_photos(id, line_id, storage_path)';
+const LIST_SELECT = '*, receiving_lines(*), receiving_photos(id, line_id, storage_path)';
 
 export async function listReceivings(supabase: Supabase, p: ListParams) {
   // Item filter: inner-join an alias, so the real lines list stays complete
@@ -297,15 +318,15 @@ export async function getReceivingStock(
 
   // Enrich with category & active status from master items
   const itemIds = [...new Set(allLines.map((l) => l.item_id))];
-  const masterById = new Map<string, { category: string | null; is_active: boolean }>();
+  const masterById = new Map<string, { category: string | null; is_active: boolean; unit: string } & ReceivingPack>();
   for (let i = 0; i < itemIds.length; i += 500) {
     const { data: items, error: itemsErr } = await supabase
       .from('receiving_items')
-      .select('id, category, is_active')
+      .select('*')
       .in('id', itemIds.slice(i, i + 500));
     if (itemsErr) return { data: [], categories: [], summary: emptySummary, error: itemsErr };
     for (const item of items ?? []) {
-      masterById.set(item.id, { category: item.category ?? null, is_active: item.is_active !== false });
+      masterById.set(item.id, { category: item.category ?? null, is_active: item.is_active !== false, unit: item.unit, ...packOf(item) });
     }
   }
 
@@ -334,6 +355,7 @@ export async function getReceivingStock(
           category: master?.category ?? null,
           unit: line.unit,
           is_active: master?.is_active ?? true,
+          ...(master?.unit === line.unit ? packOf(master) : {}),
           total_qty: Math.round(safeQty * 100) / 100,
           tx_count: 1,
           line_count: 1,
@@ -343,6 +365,7 @@ export async function getReceivingStock(
           last_receiving_id: recv.id,
           stock: null,
           reject_stock: null,
+          qty_out: null,
         },
       });
     } else {
@@ -488,7 +511,7 @@ export async function createReceiving(supabase: Supabase, session: StaffSession,
     entity_id: created.id,
     entity_label: created.receipt_code,
     action: 'created',
-    after: { received_at: created.received_at, note: note || null, lines: checked.lines.map(({ item_id: _i, ...l }) => l), photos: photoCount },
+    after: { received_at: created.received_at, note: note || null, lines: checked.lines.map(lineSnapshot), photos: photoCount },
   });
 
   return NextResponse.json({ data: { id: created.id, receipt_code: created.receipt_code } }, { status: 201 });
@@ -531,7 +554,7 @@ export async function updateReceiving(supabase: Supabase, session: StaffSession,
     const checked = await validateLines(supabase, body.lines, keep);
     if ('error' in checked) return fail(checked.error);
 
-    const after: ReceivingSnapshot = { note: note || null, lines: checked.lines.map(({ item_id: _i, ...l }) => l) };
+    const after: ReceivingSnapshot = { note: note || null, lines: checked.lines.map(lineSnapshot) };
     if (JSON.stringify(after) === JSON.stringify(before)) return fail('Tidak ada perubahan untuk disimpan.');
 
     // Insert the new lines first, then drop the old ones: a failure never
@@ -590,6 +613,7 @@ export async function exportRows(supabase: Supabase, p: ListParams) {
           'Nama Barang': l.item_name,
           Jumlah: Number(l.qty),
           Satuan: l.unit,
+          'Setara Kemasan': packText(l.qty, l),
           Catatan: r.note ?? '',
           Status: r.status === 'void' ? `Dibatalkan: ${r.void_reason ?? ''}` : r.revision > 1 ? `Dikoreksi (${r.revision - 1}x)` : 'Aktif',
           'Bukti Foto': photos,

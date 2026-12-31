@@ -9,7 +9,7 @@ import AdminLayout from '@/components/admin/AdminLayout';
 import AdminPage, { adminTh, adminTheadRow } from '@/components/admin/AdminPage';
 import AdminReceivingTabs from '@/components/receiving/AdminReceivingTabs';
 import ReceivingList from '@/components/receiving/ReceivingList';
-import { StatusPill } from '@/components/receiving/ReceivingUI';
+import { PackNote, StatusPill } from '@/components/receiving/ReceivingUI';
 import DateRangePicker from '@/components/ui/DateRangePicker';
 import { LoadingState, EmptyState } from '@/components/ui/States';
 import Button from '@/components/ui/Button';
@@ -235,7 +235,7 @@ export default function AdminReceivingHistoryPage() {
                           <td className="px-4 py-3 text-gray-800">
                             <ul className={cn('space-y-0.5', r.status === 'void' && 'line-through')}>
                               {lines.slice(0, 3).map((l) => (
-                                <li key={l.id}>{l.item_name} — <span className="font-semibold tabular-nums">{formatQty(l.qty)}</span> {l.unit}</li>
+                                <li key={l.id}>{l.item_name} — <span className="font-semibold tabular-nums">{formatQty(l.qty)}</span> {l.unit}<PackNote qty={l.qty} item={l} /></li>
                               ))}
                               {lines.length > 3 && <li className="text-xs text-gray-400">+{lines.length - 3} barang lain</li>}
                             </ul>

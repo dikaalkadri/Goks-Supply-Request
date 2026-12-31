@@ -1,5 +1,5 @@
 -- ============================================================
--- MIGRASI: Barang Keluar & Barang Reject Kantor (menu PIC Penerimaan)
+-- MIGRASI: Barang Keluar, Barang Reject & Satuan Besar (dus) Kantor
 -- Jalankan sekali di Supabase SQL Editor (setelah migration_receiving.sql).
 -- Aman dijalankan ulang. Data penerimaan yang sudah ada tidak diubah.
 --
@@ -7,7 +7,43 @@
 --   Stok bagus  = masuk (penerimaan aktif) - keluar - reject
 --   Stok reject = reject - reject yang dikeluarkan
 -- Dihitung per barang dalam satuan master saat ini, gabungan semua PIC.
+--
+-- Satuan besar: mis. 1 dus = 600 pcs. Jumlah selalu disimpan dalam satuan
+-- master (pcs); dus hanya pilihan saat input dan tampilan.
 -- ============================================================
+
+-- ------------------------------------------------------------
+-- 0. Satuan besar per barang: 1 pack_unit = pack_size unit.
+--    Isi awal di bawah hanya dipasang sekali, saat kolomnya baru dibuat.
+--    Setelah itu diatur di Admin > Master Barang Kantor.
+-- ------------------------------------------------------------
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'receiving_items' AND column_name = 'pack_size'
+  ) THEN
+    ALTER TABLE receiving_items
+      ADD COLUMN pack_unit TEXT,
+      ADD COLUMN pack_size NUMERIC(12,2),
+      ADD CONSTRAINT receiving_items_pack_check CHECK (
+        (pack_unit IS NULL AND pack_size IS NULL)
+        OR (pack_unit IS NOT NULL AND pack_size IS NOT NULL AND pack_size > 1 AND pack_unit <> unit)
+      );
+
+    UPDATE receiving_items SET pack_unit = 'dus', pack_size = 600
+    WHERE unit = 'pcs' AND lower(name) = 'cone';
+
+    UPDATE receiving_items SET pack_unit = 'dus', pack_size = 1000
+    WHERE unit = 'pcs' AND lower(name) IN
+      ('small cup - 14 oz', 'large cup - 22 oz', 'cup 12 oz', 'cup 4 oz', 'cup twist');
+  END IF;
+END;
+$$;
+
+-- Isi per dus saat transaksi dicatat (snapshot, seperti nama dan satuan)
+ALTER TABLE receiving_lines ADD COLUMN IF NOT EXISTS pack_unit TEXT;
+ALTER TABLE receiving_lines ADD COLUMN IF NOT EXISTS pack_size NUMERIC(12,2);
 
 -- ------------------------------------------------------------
 -- 1. Transaksi dan baris barang. Jenis (kind):
@@ -25,6 +61,7 @@ CREATE TABLE IF NOT EXISTS receiving_outs (
   reject_reason TEXT,                           -- alasan reject (barang reject)
   note          TEXT,
   status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','void')),
+  revision      INTEGER NOT NULL DEFAULT 1,     -- naik setiap koreksi admin
   void_reason   TEXT,
   voided_at     TIMESTAMPTZ,
   out_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -43,10 +80,13 @@ CREATE TABLE IF NOT EXISTS receiving_out_lines (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Bila versi awal file ini (tanpa barang reject) sudah pernah dijalankan
+-- Bila versi sebelumnya dari file ini sudah pernah dijalankan
 ALTER TABLE receiving_outs ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'out';
 ALTER TABLE receiving_outs ADD COLUMN IF NOT EXISTS reject_reason TEXT;
+ALTER TABLE receiving_outs ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE receiving_outs ALTER COLUMN destination DROP NOT NULL;
+ALTER TABLE receiving_out_lines ADD COLUMN IF NOT EXISTS pack_unit TEXT;
+ALTER TABLE receiving_out_lines ADD COLUMN IF NOT EXISTS pack_size NUMERIC(12,2);
 DROP FUNCTION IF EXISTS create_receiving_out(UUID, TEXT, TEXT, TEXT, TIMESTAMPTZ, JSONB);
 DROP FUNCTION IF EXISTS receiving_stock_balance();
 
@@ -77,15 +117,24 @@ ALTER TABLE receiving_audit_logs ADD CONSTRAINT receiving_audit_logs_entity_chec
   CHECK (entity IN ('receiving','item','out'));
 
 -- ------------------------------------------------------------
--- 3. Sisa stok bagus & reject per barang (satuan master saat ini)
+-- 3. Stok per barang (satuan master saat ini):
+--    stock = qty_in - qty_out - reject_stock
+--    qty_out mencakup barang keluar dari stok bagus maupun stok reject.
 -- ------------------------------------------------------------
 CREATE OR REPLACE FUNCTION receiving_stock_balance()
-RETURNS TABLE (id UUID, code TEXT, name TEXT, category TEXT, unit TEXT, stock NUMERIC, reject_stock NUMERIC)
+RETURNS TABLE (
+  id UUID, code TEXT, name TEXT, category TEXT, unit TEXT, is_active BOOLEAN,
+  qty_in NUMERIC, qty_out NUMERIC, reject_stock NUMERIC, stock NUMERIC,
+  pack_unit TEXT, pack_size NUMERIC
+)
 LANGUAGE sql STABLE
 AS $$
-  SELECT i.id, i.code, i.name, i.category, i.unit,
+  SELECT i.id, i.code, i.name, i.category, i.unit, i.is_active,
+         COALESCE(m.qty_in, 0) AS qty_in,
+         COALESCE(o.qty_out, 0) + COALESCE(o.qty_reject_out, 0) AS qty_out,
+         COALESCE(o.qty_reject, 0) - COALESCE(o.qty_reject_out, 0) AS reject_stock,
          COALESCE(m.qty_in, 0) - COALESCE(o.qty_out, 0) - COALESCE(o.qty_reject, 0) AS stock,
-         COALESCE(o.qty_reject, 0) - COALESCE(o.qty_reject_out, 0) AS reject_stock
+         i.pack_unit, i.pack_size
   FROM receiving_items i
   LEFT JOIN (
     SELECT l.item_id, l.unit, SUM(l.qty) AS qty_in
@@ -155,8 +204,8 @@ BEGIN
   VALUES (v_code, p_kind, p_pic_id, p_pic_name, p_destination, p_reject_reason, p_note, v_out_at)
   RETURNING id INTO v_id;
 
-  INSERT INTO receiving_out_lines (out_id, item_id, item_code, item_name, unit, qty)
-  SELECT v_id, i.id, i.code, i.name, i.unit, x.qty
+  INSERT INTO receiving_out_lines (out_id, item_id, item_code, item_name, unit, qty, pack_unit, pack_size)
+  SELECT v_id, i.id, i.code, i.name, i.unit, x.qty, i.pack_unit, i.pack_size
   FROM (
     SELECT (e->>'item_id')::uuid AS item_id, SUM((e->>'qty')::numeric) AS qty
     FROM jsonb_array_elements(p_lines) e GROUP BY 1
@@ -203,15 +252,75 @@ BEGIN
 END;
 $$;
 
+-- ------------------------------------------------------------
+-- 6. Koreksi transaksi (admin): ganti barang/jumlah/keterangan dalam satu
+--    langkah. Ditolak bila membuat stok bagus atau stok reject minus.
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION revise_receiving_out(
+  p_id UUID, p_destination TEXT, p_reject_reason TEXT, p_note TEXT, p_lines JSONB
+)
+RETURNS VOID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_before JSONB;
+  v_short  RECORD;
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext('receiving_out'));
+
+  IF jsonb_typeof(p_lines) IS DISTINCT FROM 'array' OR jsonb_array_length(p_lines) = 0 THEN
+    RAISE EXCEPTION 'Tambahkan minimal satu barang.';
+  END IF;
+
+  SELECT jsonb_object_agg(b.id, jsonb_build_array(b.stock, b.reject_stock)) INTO v_before
+  FROM receiving_stock_balance() b;
+
+  UPDATE receiving_outs
+  SET destination = p_destination, reject_reason = p_reject_reason, note = p_note, revision = revision + 1
+  WHERE id = p_id AND status = 'active';
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Transaksi sudah dibatalkan.';
+  END IF;
+
+  DELETE FROM receiving_out_lines WHERE out_id = p_id;
+  INSERT INTO receiving_out_lines (out_id, item_id, item_code, item_name, unit, qty, pack_unit, pack_size)
+  SELECT p_id, i.id, i.code, i.name, i.unit, x.qty, i.pack_unit, i.pack_size
+  FROM (
+    SELECT (e->>'item_id')::uuid AS item_id, SUM((e->>'qty')::numeric) AS qty
+    FROM jsonb_array_elements(p_lines) e GROUP BY 1
+  ) x
+  JOIN receiving_items i ON i.id = x.item_id;
+
+  -- Hanya stok yang menjadi lebih minus karena koreksi ini yang ditolak
+  SELECT c.label, c.name, c.unit, -c.after AS lacking INTO v_short
+  FROM (
+    SELECT 'bagus' AS label, b.name, b.unit, b.stock AS after, (v_before->b.id::text->>0)::numeric AS before
+    FROM receiving_stock_balance() b
+    UNION ALL
+    SELECT 'reject', b.name, b.unit, b.reject_stock, (v_before->b.id::text->>1)::numeric
+    FROM receiving_stock_balance() b
+  ) c
+  WHERE c.after < 0 AND c.after < c.before
+  LIMIT 1;
+  IF FOUND THEN
+    RAISE EXCEPTION 'Stok % % tidak cukup untuk koreksi ini (kurang % %).',
+      v_short.label, v_short.name, replace(trim_scale(v_short.lacking)::text, '.', ','), v_short.unit;
+  END IF;
+END;
+$$;
+
 REVOKE ALL ON FUNCTION receiving_stock_balance() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION create_receiving_out(TEXT, UUID, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, JSONB) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION void_receiving_out(UUID, TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION revise_receiving_out(UUID, TEXT, TEXT, TEXT, JSONB) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION receiving_stock_balance() TO service_role;
 GRANT EXECUTE ON FUNCTION create_receiving_out(TEXT, UUID, TEXT, TEXT, TEXT, TEXT, TIMESTAMPTZ, JSONB) TO service_role;
 GRANT EXECUTE ON FUNCTION void_receiving_out(UUID, TEXT) TO service_role;
+GRANT EXECUTE ON FUNCTION revise_receiving_out(UUID, TEXT, TEXT, TEXT, JSONB) TO service_role;
 
 -- Muat ulang cache API Supabase supaya tabel baru langsung terbaca
 NOTIFY pgrst, 'reload schema';
 
--- Cek: sisa stok barang yang pernah masuk
-SELECT code, name, stock, reject_stock, unit FROM receiving_stock_balance() WHERE stock <> 0 OR reject_stock <> 0 ORDER BY name;
+-- Cek: barang yang punya satuan besar (harus muncul Cone 600 dan cup 1000)
+SELECT code, name, '1 ' || pack_unit || ' = ' || trim_scale(pack_size) || ' ' || unit AS isi, qty_in, qty_out, reject_stock, stock
+FROM receiving_stock_balance() WHERE pack_unit IS NOT NULL ORDER BY name;

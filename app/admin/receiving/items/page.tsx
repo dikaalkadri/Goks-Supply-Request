@@ -11,11 +11,12 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { LoadingState, EmptyState } from '@/components/ui/States';
 import Button from '@/components/ui/Button';
 import { cn } from '@/lib/utils/cn';
-import { UNIT_PRESETS } from '@/lib/receiving/shared';
+import { UNIT_PRESETS, formatQty } from '@/lib/receiving/shared';
 import type { ReceivingItem } from '@/types';
 
-type Form = { name: string; category: string; unit: string };
-const EMPTY: Form = { name: '', category: '', unit: '' };
+type Form = { name: string; category: string; unit: string; pack_unit: string; pack_size: string };
+const EMPTY: Form = { name: '', category: '', unit: '', pack_unit: '', pack_size: '' };
+const packLabel = (i: ReceivingItem) => (i.pack_unit && i.pack_size ? `1 ${i.pack_unit} = ${formatQty(i.pack_size)} ${i.unit}` : '');
 type StatusFilter = 'active' | 'inactive' | '';
 
 export default function ReceivingItemsPage() {
@@ -68,13 +69,14 @@ export default function ReceivingItemsPage() {
   const openForm = (target: ReceivingItem | 'new') => {
     setEditing(target);
     setFormError('');
-    setForm(target === 'new' ? EMPTY : { name: target.name, category: target.category ?? '', unit: target.unit });
+    setForm(target === 'new' ? EMPTY : { name: target.name, category: target.category ?? '', unit: target.unit, pack_unit: target.pack_unit ?? '', pack_size: target.pack_size ? String(Number(target.pack_size)) : '' });
   };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) return setFormError('Nama barang wajib diisi.');
     if (!form.unit.trim()) return setFormError('Satuan wajib diisi.');
+    if (Boolean(form.pack_unit.trim()) !== Boolean(form.pack_size)) return setFormError('Isi satuan besar dan jumlah isinya, atau kosongkan keduanya.');
     setSaving(true);
     setFormError('');
     try {
@@ -219,7 +221,7 @@ export default function ReceivingItemsPage() {
                     <p className="text-sm font-semibold text-gray-900 truncate">{i.name}</p>
                     <div className="flex items-center gap-2 mt-1">
                       {activePill(i)}
-                      <span className="text-xs text-gray-500">Satuan: {i.unit}</span>
+                      <span className="text-xs text-gray-500">Satuan: {i.unit}{packLabel(i) && ` · ${packLabel(i)}`}</span>
                     </div>
                   </div>
                   {actions(i)}
@@ -247,7 +249,7 @@ export default function ReceivingItemsPage() {
                         <td className="px-4 py-2.5 font-mono text-xs text-gray-500 whitespace-nowrap">{i.code}</td>
                         <td className="px-4 py-2.5 font-medium text-gray-900">{i.name}</td>
                         <td className="px-4 py-2.5 text-gray-600">{i.category ?? '-'}</td>
-                        <td className="px-4 py-2.5 text-gray-600">{i.unit}</td>
+                        <td className="px-4 py-2.5 text-gray-600">{i.unit}{packLabel(i) && <span className="block text-xs text-gray-400 whitespace-nowrap">{packLabel(i)}</span>}</td>
                         <td className="px-4 py-2.5 text-right tabular-nums text-gray-600">{i.used_count ?? 0}×</td>
                         <td className="px-4 py-2.5 text-center">{activePill(i)}</td>
                         <td className="px-4 py-1.5">{actions(i)}</td>
@@ -285,6 +287,17 @@ export default function ReceivingItemsPage() {
                 <input id="ri-unit" list="ri-unit-list" maxLength={30} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} placeholder="pcs, dus, rim..." />
                 <datalist id="ri-unit-list">{units.map((u) => <option key={u} value={u} />)}</datalist>
               </div>
+            </div>
+            <div>
+              <label htmlFor="ri-pack" className="block text-sm font-semibold text-gray-700 mb-1.5">Satuan besar <span className="font-normal text-gray-400">(opsional)</span></label>
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <span>1</span>
+                <input id="ri-pack" list="ri-unit-list" maxLength={30} value={form.pack_unit} onChange={(e) => setForm({ ...form, pack_unit: e.target.value })} className={cn(inputCls, 'min-w-0')} placeholder="dus" />
+                <span>=</span>
+                <input id="ri-pack-size" aria-label="Isi satuan besar" type="number" inputMode="decimal" min={0} step="any" value={form.pack_size} onChange={(e) => setForm({ ...form, pack_size: e.target.value })} className={cn(inputCls, 'min-w-0')} placeholder="600" />
+                <span className="whitespace-nowrap">{form.unit.trim() || 'satuan'}</span>
+              </div>
+              <p className="mt-1 text-xs text-gray-400">Jika diisi, PIC bisa memilih input dalam satuan ini. Stok tetap dihitung dalam {form.unit.trim() || 'satuan utama'}.</p>
             </div>
             {formError && <p className="text-sm text-red-600 font-medium">{formError}</p>}
             <div className="flex gap-2">

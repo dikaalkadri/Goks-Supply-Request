@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Search, X, Boxes, PackageOpen, ChevronRight, ArrowUpDown, CalendarDays, ReceiptText } from 'lucide-react';
 import PicShell from '@/components/receiving/PicShell';
-import { StatTile } from '@/components/receiving/ReceivingUI';
+import { PackNote, StatTile } from '@/components/receiving/ReceivingUI';
 import DateRangePicker, { formatDateRange } from '@/components/ui/DateRangePicker';
 import Modal from '@/components/ui/Modal';
 import { LoadingState, EmptyState } from '@/components/ui/States';
@@ -12,7 +12,7 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/lib/utils/cn';
 import { dateWIB } from '@/lib/utils/date-range';
 import { formatDateShort, formatDateTime, formatTime } from '@/lib/utils/format';
-import { formatQty } from '@/lib/receiving/shared';
+import { formatQty, packText } from '@/lib/receiving/shared';
 import type { Receiving, ReceivingStockRow, ReceivingStockSummary } from '@/types';
 
 type SortKey = 'qty_desc' | 'latest_desc' | 'name_asc' | 'tx_desc';
@@ -335,7 +335,7 @@ function StockView() {
                     </div>
                     <p className="font-semibold text-gray-900 mt-1 truncate">{r.item_name}</p>
                     <p className="text-xs text-gray-500 mt-1">
-                      Masuk {formatQty(r.total_qty)}{r.reject_stock ? <> · <span className="font-medium text-red-600">Reject {formatQty(r.reject_stock)}</span></> : null}
+                      Masuk {formatQty(r.total_qty)}{r.qty_out ? ` · Keluar ${formatQty(r.qty_out)}` : ''}{r.reject_stock ? <> · <span className="font-medium text-red-600">Reject {formatQty(r.reject_stock)}</span></> : null}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
@@ -344,6 +344,7 @@ function StockView() {
                       <p className="text-lg font-bold text-primary-700 tabular-nums leading-tight">
                         {r.stock === null ? '–' : formatQty(r.stock)} <span className="text-xs font-normal text-gray-500">{r.unit}</span>
                       </p>
+                      {packText(r.stock ?? 0, r) && <p className="text-xs text-gray-500">{packText(r.stock ?? 0, r)}</p>}
                     </div>
                     <ChevronRight className="h-4 w-4 text-gray-300" />
                   </div>
@@ -362,8 +363,9 @@ function StockView() {
                     <th className="px-4 py-3 text-left">Kode</th>
                     <th className="px-4 py-3 text-left">Nama Barang</th>
                     <th className="px-4 py-3 text-right">Masuk</th>
-                    <th className="px-4 py-3 text-right">Stok Bagus</th>
+                    <th className="px-4 py-3 text-right">Keluar</th>
                     <th className="px-4 py-3 text-right">Reject</th>
+                    <th className="px-4 py-3 text-right">Stok Bagus</th>
                     <th className="px-4 py-3 text-left">Terakhir Masuk</th>
                     <th className="px-4 py-3 w-10" aria-label="Aksi" />
                   </tr>
@@ -400,11 +402,15 @@ function StockView() {
                         <span className="text-gray-500">{r.unit}</span>
                         <p className="text-[11px] text-gray-400">{r.tx_count}x transaksi</p>
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap text-base font-bold text-primary-700 tabular-nums">
-                        {r.stock === null ? '–' : formatQty(r.stock)}
+                      <td className="px-4 py-3 text-right whitespace-nowrap text-gray-800 tabular-nums">
+                        {r.qty_out === null ? '–' : formatQty(r.qty_out)}
                       </td>
                       <td className={cn('px-4 py-3 text-right whitespace-nowrap tabular-nums', r.reject_stock ? 'font-semibold text-red-600' : 'text-gray-400')}>
                         {r.reject_stock === null ? '–' : formatQty(r.reject_stock)}
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap text-base font-bold text-primary-700 tabular-nums">
+                        {r.stock === null ? '–' : formatQty(r.stock)}
+                        {packText(r.stock ?? 0, r) && <span className="block text-xs font-normal text-gray-500">{packText(r.stock ?? 0, r)}</span>}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <p className="text-gray-800 text-xs font-medium">{formatDateShort(r.last_received_at)} {formatTime(r.last_received_at)}</p>
@@ -491,7 +497,7 @@ function StockView() {
                       </div>
                       <div className="flex items-center gap-2 flex-shrink-0">
                         <span className="text-sm font-bold text-gray-900 tabular-nums whitespace-nowrap">
-                          +{formatQty(qty)} {selected.unit}
+                          +{formatQty(qty)} {selected.unit}<PackNote qty={qty} item={selected} />
                         </span>
                         <ChevronRight className="h-4 w-4 text-gray-300" />
                       </div>

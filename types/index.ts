@@ -250,7 +250,16 @@ export interface DamageReport {
 // PENERIMAAN BARANG KANTOR (receiving) — master barang terpisah
 // ============================================================
 
-export interface ReceivingItem {
+/**
+ * Larger unit of an item: 1 pack_unit = pack_size unit (1 dus = 600 pcs).
+ * Quantities are always stored in `unit`. Missing until migration_receiving_out.sql is run.
+ */
+export interface ReceivingPack {
+  pack_unit?: string | null;
+  pack_size?: number | null;
+}
+
+export interface ReceivingItem extends ReceivingPack {
   id: string;
   code: string;          // BRG-0001 (otomatis)
   name: string;
@@ -262,7 +271,7 @@ export interface ReceivingItem {
   used_count?: number;   // admin list: lines that use this item
 }
 
-export interface ReceivingLine {
+export interface ReceivingLine extends ReceivingPack {
   id: string;
   receiving_id: string;
   item_id: string;
@@ -299,7 +308,7 @@ export interface ReceivingAuditLog {
 /** Transaction content stored in audit logs (before/after a correction). */
 export interface ReceivingSnapshot {
   note: string | null;
-  lines: { item_code: string; item_name: string; unit: string; qty: number }[];
+  lines: ({ item_code: string; item_name: string; unit: string; qty: number } & ReceivingPack)[];
 }
 
 export interface Receiving {
@@ -332,7 +341,7 @@ export interface ReceivingOverview {
   daily: { day: string; transactions: number; qty: number }[];
 }
 
-export interface ReceivingStockRow {
+export interface ReceivingStockRow extends ReceivingPack {
   item_id: string;
   item_code: string;
   item_name: string;
@@ -349,6 +358,22 @@ export interface ReceivingStockRow {
   /** Current good / reject stock (all PICs, not limited to the period); null when unknown */
   stock: number | null;
   reject_stock: number | null;
+  /** Total that has left the office (good + reject) */
+  qty_out: number | null;
+}
+
+/** Stock of one master item, all PICs: stock = qty_in - qty_out - reject_stock. */
+export interface ReceivingBalance extends ReceivingPack {
+  id: string;
+  code: string;
+  name: string;
+  category: string | null;
+  unit: string;
+  is_active: boolean;
+  qty_in: number;
+  qty_out: number;
+  reject_stock: number;
+  stock: number;
 }
 
 export interface ReceivingStockSummary {
@@ -359,7 +384,7 @@ export interface ReceivingStockSummary {
 }
 
 /** Item with the stock available for a transaction (good or reject, all PICs). */
-export interface ReceivingStockItem {
+export interface ReceivingStockItem extends ReceivingPack {
   id: string;
   code: string;
   name: string;
@@ -378,6 +403,7 @@ export interface ReceivingOut {
   kind: ReceivingOutKind;
   pic_id: string | null;
   pic_name: string;
+  revision: number;
   /** Set for goods that leave */
   destination: string | null;
   /** Set for kind "reject" */
@@ -388,7 +414,7 @@ export interface ReceivingOut {
   voided_at: string | null;
   out_at: string;
   created_at: string;
-  receiving_out_lines?: { id: string; item_id: string; item_code: string; item_name: string; unit: string; qty: number }[];
-  /** Set by the API: whether the current user may cancel it */
+  receiving_out_lines?: ({ id: string; item_id: string; item_code: string; item_name: string; unit: string; qty: number } & ReceivingPack)[];
+  /** Set by the API: whether the current user may cancel it (Warehouse: also correct it) */
   can_void?: boolean;
 }

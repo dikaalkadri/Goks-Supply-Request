@@ -1,4 +1,5 @@
 // Shared (client + server) helpers for Penerimaan Barang Kantor.
+import type { ReceivingPack } from '@/types';
 
 /** Units offered in the master item form (any other value can be typed). */
 export const UNIT_PRESETS = ['pcs', 'dus', 'unit', 'kg', 'liter', 'pack', 'box', 'rim', 'roll', 'set', 'lusin', 'botol', 'karung', 'meter'];
@@ -20,6 +21,16 @@ export function receivingPhotoUrl(path: string): string {
 export function formatQty(qty: number | string): string {
   const n = Number(qty);
   return Number.isFinite(n) ? n.toLocaleString('id-ID', { maximumFractionDigits: 2 }) : String(qty);
+}
+
+/** 1250 pcs with 1 dus = 600 pcs -> "2 dus + 50 pcs". Empty without a larger unit or below one of it. */
+export function packText(qty: number | string, item: ReceivingPack & { unit: string }): string {
+  const n = Number(qty);
+  const size = Number(item.pack_size);
+  if (!item.pack_unit || !(size > 1) || !(n >= size)) return '';
+  const packs = Math.floor(n / size);
+  const rest = Math.round((n - packs * size) * 100) / 100;
+  return `${formatQty(packs)} ${item.pack_unit}${rest > 0 ? ` + ${formatQty(rest)} ${item.unit}` : ''}`;
 }
 
 export const AUDIT_ACTION_LABEL: Record<string, string> = {

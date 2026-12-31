@@ -10,7 +10,7 @@ export async function GET() {
   const supabase = await createAdminClient();
   const { data, error } = await supabase
     .from('receiving_items')
-    .select('id, code, name, category, unit')
+    .select('*')
     .eq('is_active', true)
     .order('name');
   if (error) return dbError(error, 'Gagal memuat master barang.');
