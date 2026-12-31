@@ -21,7 +21,7 @@ const ICONS: Record<string, typeof FilePlus2> = {
 };
 const OUT_LABEL: Record<string, string> = { out: 'Barang keluar', reject: 'Barang reject', reject_out: 'Reject keluar' };
 const outLabel = (log: ReceivingAuditLog) => OUT_LABEL[((log.after ?? log.before) as { kind?: string } | null)?.kind ?? 'out'];
-const FIELD_LABEL: Record<string, string> = { name: 'Nama', category: 'Kategori', unit: 'Satuan', pack_unit: 'Satuan besar', pack_size: 'Isi satuan besar', is_active: 'Status' };
+const FIELD_LABEL: Record<string, string> = { code: 'Kode', name: 'Nama', category: 'Kategori', unit: 'Satuan', pack_unit: 'Satuan besar', pack_size: 'Isi satuan besar', is_active: 'Status', unit_accurate: 'Satuan di Accurate (belum dipakai)' };
 
 const fieldValue = (k: string, v: unknown) =>
   k === 'is_active' ? (v ? 'Aktif' : 'Nonaktif') : v === null || v === undefined || v === '' ? '-' : String(v);

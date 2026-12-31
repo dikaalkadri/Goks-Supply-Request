@@ -2,7 +2,8 @@
 -- SEED: Master Barang Kantor (Penerimaan Barang Kantor)
 -- 90 barang. Satuan awal 'pcs'; ubah per barang di
 -- Admin > Penerimaan Kantor > Master Barang Kantor.
--- Aman dijalankan ulang: nama yang sudah ada dilewati.
+-- Aman dijalankan ulang: nama yang sudah ada dilewati, dan tidak menambah
+-- apa pun setelah migration_receiving_items_accurate.sql dijalankan.
 -- ============================================================
 INSERT INTO receiving_items (name, category, unit)
 SELECT v.name, v.category, v.unit
@@ -98,4 +99,5 @@ FROM (VALUES
   ('Elmer Chesee Glaze', 'Event', 'pcs'),
   ('Elmer Taro Glaze', 'Event', 'pcs')
 ) AS v(name, category, unit)
-WHERE NOT EXISTS (SELECT 1 FROM receiving_items ri WHERE lower(ri.name) = lower(v.name));
+WHERE NOT EXISTS (SELECT 1 FROM receiving_items ri WHERE lower(ri.name) = lower(v.name))
+  AND NOT EXISTS (SELECT 1 FROM receiving_items ri WHERE ri.code = 'B-SMX-001');

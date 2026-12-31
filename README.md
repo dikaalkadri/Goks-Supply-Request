@@ -77,7 +77,7 @@ Dibangun dengan **Next.js 16** (App Router), **React 19**, **Tailwind CSS 4**, d
 | **Master Barang** | CRUD barang (nama, satuan, kategori, aktif/nonaktif). |
 | **Outlet** | CRUD outlet, **atur urutan dengan tekan-tahan lalu geser** (drag & drop). Urutan ini dipakai di semua dropdown outlet. |
 | **Akun Outlet** | Kelola akun login outlet: tambah, buat akun semua outlet sekaligus, ubah username/password, reset password, aktif/nonaktif, buka kunci, hapus. |
-| **Penerimaan Kantor** | **Overview** (ringkasan hari ini & rentang 7/30/90 hari, grafik transaksi per hari, aktivitas terbaru), **Riwayat Penerimaan** (filter tanggal, PIC, nama barang, kata kunci, status; export Excel; foto bukti; koreksi/batalkan kapan saja dengan alasan), **Barang Keluar** & **Barang Reject** (transaksi semua PIC; koreksi/batalkan kapan saja dengan alasan), **Stok Barang** (masuk, keluar, reject, dan stok bagus semua barang; angkanya berubah lewat koreksi transaksi), **Master Barang Kantor** (kode otomatis `BRG-0001`, nama, kategori, satuan, satuan besar + isinya mis. 1 dus = 600 pcs, aktif/nonaktif; hapus hanya bila belum pernah dipakai), **Log Aktivitas**. |
+| **Penerimaan Kantor** | **Overview** (ringkasan hari ini & rentang 7/30/90 hari, grafik transaksi per hari, aktivitas terbaru), **Riwayat Penerimaan** (filter tanggal, PIC, nama barang, kata kunci, status; export Excel; foto bukti; koreksi/batalkan kapan saja dengan alasan), **Barang Keluar** & **Barang Reject** (transaksi semua PIC; koreksi/batalkan kapan saja dengan alasan), **Stok Barang** (masuk, keluar, reject, dan stok bagus semua barang; angkanya berubah lewat koreksi transaksi), **Master Barang Kantor** (kode Accurate mis. `B-SMX-001`, atau otomatis `BRG-0001` untuk barang baru; nama, kategori, satuan, satuan besar + isinya mis. 1 dus = 600 pcs, aktif/nonaktif; hapus hanya bila belum pernah dipakai), **Log Aktivitas**. |
 | **Akun Staff** | Kelola akun staff (role Warehouse/SPV/PIC Penerimaan): tambah, ubah, ganti PIN, aktif/nonaktif, buka kunci, hapus. Minimal selalu ada satu warehouse aktif. |
 | **Pengaturan** | Ganti PIN akun yang sedang login. |
 
@@ -164,7 +164,7 @@ proxy.ts                    Proteksi route admin
 | `damage_reports` | Laporan Kerusakan Barang (terpisah dari `requests`): kode `LKB-YYMMDD-XXX`, outlet, pelapor, nama barang (diketik manual), kronologi, status, catatan admin terakhir. |
 | `damage_report_photos`, `damage_report_logs` | Foto bukti kerusakan (maks. 3) & riwayat tindak lanjut (dibuat, ganti status, catatan admin). |
 | `staff_users` | Akun staff: role `warehouse` (admin) / `spv` / `pic`, hash PIN, wajib ganti PIN, status aktif, kunci login, versi sesi. |
-| `receiving_items` | Master Barang Kantor (terpisah dari `items`): kode `BRG-0001`, nama, kategori, satuan, aktif. |
+| `receiving_items` | Master Barang Kantor (terpisah dari `items`): kode Accurate `B-SMX-001` atau `BRG-0001`, nama, kategori, satuan, aktif. |
 | `receivings`, `receiving_lines`, `receiving_photos` | Transaksi penerimaan `TRM-YYMMDD-XXX` (PIC, waktu, catatan, status aktif/dibatalkan, revisi), barang + jumlah (nama/satuan disalin saat disimpan), foto bukti. |
 | `receiving_outs`, `receiving_out_lines` | Barang keluar `KLR-YYMMDD-XXX` dan barang reject `RJT-YYMMDD-XXX` (kolom `kind`: `out`/`reject`/`reject_out`), barang + jumlah. Disimpan & dibatalkan lewat fungsi `create_receiving_out` / `revise_receiving_out` / `void_receiving_out` yang mengecek stok. |
 | `receiving_audit_logs` | Log aktivitas penerimaan, barang keluar & master barang kantor; koreksi menyimpan data sebelum & sesudah. |
@@ -202,6 +202,7 @@ proxy.ts                    Proteksi route admin
       | 14 | `migration_receiving.sql` | Penerimaan Barang Kantor + role PIC; akun `bambang` (PIN awal `12345678`, wajib diganti). Sudah mencakup migrasi 13. |
       | 15 | `migration_receiving_line_photos.sql` | Foto penerimaan per barang (kolom `receiving_photos.line_id`) |
       | 16 | `migration_receiving_out.sql` | Barang Keluar & Barang Reject kantor + perhitungan stok + satuan besar per barang, mis. 1 dus = 600 pcs (jalankan juga di instalasi baru, setelah `seed_receiving_items.sql`) |
+      | 17 | `migration_receiving_items_accurate.sql` | Samakan Master Barang Kantor dengan 135 produk Accurate (Jenis Barang INV): kode, nama, kategori, satuan. Barang lama yang tidak ada di Accurate dinonaktifkan. Jalankan setelah migrasi 16, juga di instalasi baru |
 
       > **Instalasi baru** tidak perlu menjalankan migrasi 1–6 dan 9–15 karena kolom/tabelnya sudah ada di `schema.sql`; cukup jalankan migrasi 7 (dan 8) setelah outlet terisi untuk membuat akun outlet. Semua migrasi aman dijalankan ulang. Untuk **database lama**, jalankan migrasi yang belum pernah dijalankan sesuai urutan.
    4. `database/seed.sql` — contoh outlet, master barang, dan PIN admin default; atau `seed_outlets.sql` untuk daftar outlet Goks! yang sebenarnya.

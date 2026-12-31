@@ -261,7 +261,7 @@ export interface ReceivingPack {
 
 export interface ReceivingItem extends ReceivingPack {
   id: string;
-  code: string;          // BRG-0001 (otomatis)
+  code: string;          // kode Accurate (B-SMX-001) atau BRG-0001 (otomatis)
   name: string;
   category: string | null;
   unit: string;

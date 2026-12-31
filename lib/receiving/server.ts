@@ -318,7 +318,7 @@ export async function getReceivingStock(
 
   // Enrich with category & active status from master items
   const itemIds = [...new Set(allLines.map((l) => l.item_id))];
-  const masterById = new Map<string, { category: string | null; is_active: boolean; unit: string } & ReceivingPack>();
+  const masterById = new Map<string, { code: string; name: string; category: string | null; is_active: boolean; unit: string } & ReceivingPack>();
   for (let i = 0; i < itemIds.length; i += 500) {
     const { data: items, error: itemsErr } = await supabase
       .from('receiving_items')
@@ -326,7 +326,7 @@ export async function getReceivingStock(
       .in('id', itemIds.slice(i, i + 500));
     if (itemsErr) return { data: [], categories: [], summary: emptySummary, error: itemsErr };
     for (const item of items ?? []) {
-      masterById.set(item.id, { category: item.category ?? null, is_active: item.is_active !== false, unit: item.unit, ...packOf(item) });
+      masterById.set(item.id, { code: item.code, name: item.name, category: item.category ?? null, is_active: item.is_active !== false, unit: item.unit, ...packOf(item) });
     }
   }
 
@@ -350,8 +350,9 @@ export async function getReceivingStock(
         txIds: new Set([recv.id]),
         row: {
           item_id: line.item_id,
-          item_code: line.item_code,
-          item_name: line.item_name,
+          // Current master name, so a renamed item is not listed under its old one
+          item_code: master?.code ?? line.item_code,
+          item_name: master?.name ?? line.item_name,
           category: master?.category ?? null,
           unit: line.unit,
           is_active: master?.is_active ?? true,
@@ -380,8 +381,6 @@ export async function getReceivingStock(
         existing.row.last_received_at = recv.received_at;
         existing.row.last_receipt_code = recv.receipt_code;
         existing.row.last_receiving_id = recv.id;
-        existing.row.item_code = line.item_code;
-        existing.row.item_name = line.item_name;
       }
     }
   }
