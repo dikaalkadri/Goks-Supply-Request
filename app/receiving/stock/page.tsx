@@ -27,10 +27,10 @@ const PRESETS: { key: PresetKey; label: string }[] = [
 ];
 
 const SORT_OPTIONS: { value: SortKey; label: string }[] = [
-  { value: 'qty_desc', label: 'Stok terbanyak' },
-  { value: 'latest_desc', label: 'Terbaru masuk' },
+  { value: 'qty_desc', label: 'Terbanyak' },
+  { value: 'latest_desc', label: 'Terbaru' },
   { value: 'name_asc', label: 'Nama A–Z' },
-  { value: 'tx_desc', label: 'Frekuensi masuk' },
+  { value: 'tx_desc', label: 'Tersering' },
 ];
 
 function presetRange(key: PresetKey): [string, string] {
@@ -162,40 +162,37 @@ function StockView() {
   };
 
   const periodLabel = dateFrom || dateTo ? formatDateRange(dateFrom, dateTo) : 'Semua waktu';
-  const selectCls = 'px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-500';
+  const selectCls = 'w-full min-w-0 px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-500';
 
   return (
     <>
       <div className="mb-4">
-        <h1 className="text-xl font-bold text-gray-900">Stok Barang Masuk</h1>
+        <h1 className="text-xl font-bold text-gray-900">Stok Barang</h1>
         <p className="text-sm text-gray-500 mt-0.5">
-          Rekap total barang yang Anda input · {periodLabel} (transaksi dibatalkan tidak dihitung)
+          Sisa di kantor saat ini. Angka masuk: {periodLabel === 'Semua waktu' ? 'semua waktu' : periodLabel}.
         </p>
       </div>
 
       {/* Summary tiles */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
         <StatTile
-          label="Jenis barang masuk"
+          label="Jenis barang"
           value={rows.length}
-          sub={summary && rows.length !== summary.item_count ? `dari ${summary.item_count} jenis pada periode ini` : periodLabel}
+          sub={summary && rows.length !== summary.item_count ? `dari ${summary.item_count} jenis` : undefined}
         />
         <StatTile
-          label="Transaksi aktif"
+          label="Transaksi"
           value={summary?.tx_count ?? 0}
-          sub={periodLabel}
         />
         {singleUnitSummary ? (
           <StatTile
-            label={`Total stok (${singleUnitSummary.unit})`}
+            label={`Total masuk (${singleUnitSummary.unit})`}
             value={formatQty(singleUnitSummary.total)}
-            sub="seluruh barang tampil bersatuan sama"
           />
         ) : (
           <StatTile
-            label="Baris barang diinput"
+            label="Baris barang"
             value={summary?.line_count ?? 0}
-            sub="total catatan masuk"
           />
         )}
       </div>
@@ -221,8 +218,8 @@ function StockView() {
       </div>
 
       {/* Filter bar */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-        <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5">
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 mb-4 grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="col-span-2 sm:col-span-1 flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5">
           <Search className="h-4 w-4 text-gray-400 flex-shrink-0" />
           <input
             type="text"
@@ -238,17 +235,19 @@ function StockView() {
           )}
         </div>
 
-        <DateRangePicker
-          dateFrom={dateFrom}
-          dateTo={dateTo}
-          onChange={(f, t) => {
-            setPreset(!f && !t ? 'all' : '');
-            setDateFrom(f);
-            setDateTo(t);
-          }}
-          isDefault={!dateFrom && !dateTo}
-          defaultLabel="Semua Tanggal"
-        />
+        <div className="col-span-2 sm:col-span-1">
+          <DateRangePicker
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onChange={(f, t) => {
+              setPreset(!f && !t ? 'all' : '');
+              setDateFrom(f);
+              setDateTo(t);
+            }}
+            isDefault={!dateFrom && !dateTo}
+            defaultLabel="Semua Tanggal"
+          />
+        </div>
 
         <select
           aria-label="Filter kategori"
@@ -280,7 +279,7 @@ function StockView() {
           <button
             type="button"
             onClick={resetFilters}
-            className="sm:col-span-2 lg:col-span-4 justify-self-start text-sm text-red-600 hover:underline"
+            className="col-span-2 lg:col-span-4 justify-self-start text-sm text-red-600 hover:underline"
           >
             Reset filter
           </button>
@@ -304,9 +303,9 @@ function StockView() {
       ) : rows.length === 0 ? (
         <EmptyState
           icon={<Boxes className="h-12 w-12" />}
-          title={hasFilters ? 'Tidak ada barang yang cocok.' : 'Belum ada stok barang masuk.'}
-          description={hasFilters ? 'Coba ubah kata kunci, kategori, atau rentang tanggal.' : 'Catat penerimaan barang lewat menu Input Penerimaan agar stok masuk muncul di sini.'}
-          action={!hasFilters ? <Link href="/receiving/new"><Button size="sm">Input Penerimaan</Button></Link> : undefined}
+          title={hasFilters ? 'Tidak ada barang yang cocok.' : 'Belum ada stok barang.'}
+          description={hasFilters ? 'Coba ubah kata kunci, kategori, atau rentang tanggal.' : 'Catat penerimaan barang lewat menu Masuk agar stoknya muncul di sini.'}
+          action={!hasFilters ? <Link href="/receiving/new"><Button size="sm">Input Barang Masuk</Button></Link> : undefined}
         />
       ) : (
         <>
@@ -336,13 +335,15 @@ function StockView() {
                     </div>
                     <p className="font-semibold text-gray-900 mt-1 truncate">{r.item_name}</p>
                     <p className="text-xs text-gray-500 mt-1">
-                      {r.tx_count}x transaksi · Terakhir {formatDateShort(r.last_received_at)}
+                      Masuk {formatQty(r.total_qty)}{r.reject_stock ? <> · <span className="font-medium text-red-600">Reject {formatQty(r.reject_stock)}</span></> : null}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
                     <div className="text-right">
-                      <p className="text-lg font-bold text-primary-700 tabular-nums leading-tight">{formatQty(r.total_qty)}</p>
-                      <p className="text-xs text-gray-500">{r.unit}</p>
+                      <p className="text-[11px] text-gray-400">Stok bagus</p>
+                      <p className="text-lg font-bold text-primary-700 tabular-nums leading-tight">
+                        {r.stock === null ? '–' : formatQty(r.stock)} <span className="text-xs font-normal text-gray-500">{r.unit}</span>
+                      </p>
                     </div>
                     <ChevronRight className="h-4 w-4 text-gray-300" />
                   </div>
@@ -360,8 +361,9 @@ function StockView() {
                     <th className="px-4 py-3 text-left w-12">No</th>
                     <th className="px-4 py-3 text-left">Kode</th>
                     <th className="px-4 py-3 text-left">Nama Barang</th>
-                    <th className="px-4 py-3 text-right">Total Masuk</th>
-                    <th className="px-4 py-3 text-center">Frekuensi</th>
+                    <th className="px-4 py-3 text-right">Masuk</th>
+                    <th className="px-4 py-3 text-right">Stok Bagus</th>
+                    <th className="px-4 py-3 text-right">Reject</th>
                     <th className="px-4 py-3 text-left">Terakhir Masuk</th>
                     <th className="px-4 py-3 w-10" aria-label="Aksi" />
                   </tr>
@@ -394,11 +396,15 @@ function StockView() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <span className="text-base font-bold text-primary-700 tabular-nums">{formatQty(r.total_qty)}</span>{' '}
+                        <span className="text-gray-800 tabular-nums">{formatQty(r.total_qty)}</span>{' '}
                         <span className="text-gray-500">{r.unit}</span>
+                        <p className="text-[11px] text-gray-400">{r.tx_count}x transaksi</p>
                       </td>
-                      <td className="px-4 py-3 text-center whitespace-nowrap text-gray-600 tabular-nums">
-                        {r.tx_count}x transaksi
+                      <td className="px-4 py-3 text-right whitespace-nowrap text-base font-bold text-primary-700 tabular-nums">
+                        {r.stock === null ? '–' : formatQty(r.stock)}
+                      </td>
+                      <td className={cn('px-4 py-3 text-right whitespace-nowrap tabular-nums', r.reject_stock ? 'font-semibold text-red-600' : 'text-gray-400')}>
+                        {r.reject_stock === null ? '–' : formatQty(r.reject_stock)}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <p className="text-gray-800 text-xs font-medium">{formatDateShort(r.last_received_at)} {formatTime(r.last_received_at)}</p>
@@ -415,7 +421,7 @@ function StockView() {
           </div>
 
           <p className="mt-3 text-xs text-gray-400">
-            Klik salah satu barang untuk melihat daftar transaksi penerimaan barang tersebut.
+            Klik salah satu barang untuk melihat transaksi masuknya.
           </p>
         </>
       )}
@@ -447,7 +453,7 @@ function StockView() {
                 <p className="text-2xl font-bold text-primary-700 tabular-nums leading-tight">
                   {formatQty(selected.total_qty)} <span className="text-sm font-semibold">{selected.unit}</span>
                 </p>
-                <p className="text-xs text-gray-500">{selected.tx_count} transaksi aktif</p>
+                <p className="text-xs text-gray-500">masuk dari {selected.tx_count} transaksi</p>
               </div>
             </div>
 
@@ -496,7 +502,7 @@ function StockView() {
                   <p className="text-xs text-gray-500 text-center pt-2">
                     Menampilkan 50 transaksi terbaru dari {txTotal} transaksi.{' '}
                     <Link href="/receiving/history" onClick={() => setSelected(null)} className="text-primary-700 font-semibold hover:underline">
-                      Lihat di Riwayat
+                      Lihat di Barang Masuk
                     </Link>
                   </p>
                 )}

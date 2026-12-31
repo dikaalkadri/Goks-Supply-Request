@@ -346,6 +346,9 @@ export interface ReceivingStockRow {
   last_received_at: string;
   last_receipt_code: string;
   last_receiving_id: string;
+  /** Current good / reject stock (all PICs, not limited to the period); null when unknown */
+  stock: number | null;
+  reject_stock: number | null;
 }
 
 export interface ReceivingStockSummary {
@@ -355,7 +358,7 @@ export interface ReceivingStockSummary {
   truncated: boolean;
 }
 
-/** Item with its remaining stock (total in - total out, all PICs). */
+/** Item with the stock available for a transaction (good or reject, all PICs). */
 export interface ReceivingStockItem {
   id: string;
   code: string;
@@ -365,13 +368,20 @@ export interface ReceivingStockItem {
   stock: number;
 }
 
-/** Barang keluar kantor. */
+/** out = leaves good stock, reject = becomes reject but stays in the office, reject_out = leaves reject stock */
+export type ReceivingOutKind = 'out' | 'reject' | 'reject_out';
+
+/** Barang keluar / barang reject kantor. */
 export interface ReceivingOut {
   id: string;
-  out_code: string;  // KLR-YYMMDD-XXX
+  out_code: string;  // KLR-YYMMDD-XXX, or RJT-YYMMDD-XXX for kind "reject"
+  kind: ReceivingOutKind;
   pic_id: string | null;
   pic_name: string;
-  destination: string;
+  /** Set for goods that leave */
+  destination: string | null;
+  /** Set for kind "reject" */
+  reject_reason: string | null;
   note: string | null;
   status: 'active' | 'void';
   void_reason: string | null;

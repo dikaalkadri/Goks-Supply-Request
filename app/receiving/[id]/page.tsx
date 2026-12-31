@@ -13,7 +13,7 @@ export default function PicReceivingDetailPage({ params }: { params: Promise<{ i
           apiUrl={`/api/receiving/${id}`}
           itemsUrl="/api/receiving/items"
           backHref="/receiving/history"
-          backLabel="Kembali ke riwayat"
+          backLabel="Kembali ke Barang Masuk"
           editHint="Koreksi hanya bisa dilakukan di hari yang sama. Hubungi Warehouse bila ada data yang perlu diperbaiki."
         />
       )}

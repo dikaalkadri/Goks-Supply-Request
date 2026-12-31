@@ -23,7 +23,15 @@ export async function GET(req: NextRequest) {
   });
   if (error) return dbError(error, 'Gagal memuat stok barang masuk.');
 
-  let rows = allRows;
+  // Current stock per item, in the item's master unit. Optional: the recap still
+  // works when migration_receiving_out.sql has not been run.
+  const { data: balances } = await supabase.rpc('receiving_stock_balance');
+  const byItem = new Map(((balances ?? []) as { id: string; unit: string; stock: number; reject_stock: number }[]).map((b) => [`${b.id}::${b.unit}`, b]));
+
+  let rows = allRows.map((r) => {
+    const b = byItem.get(`${r.item_id}::${r.unit}`);
+    return b ? { ...r, stock: Number(b.stock), reject_stock: Number(b.reject_stock) } : r;
+  });
   if (category) {
     rows = rows.filter((r) => (r.category ?? '') === category);
   }

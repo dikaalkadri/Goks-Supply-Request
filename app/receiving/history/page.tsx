@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Search, X, PackageOpen } from 'lucide-react';
+import Link from 'next/link';
+import { Search, X, PackageOpen, PackagePlus } from 'lucide-react';
 import PicShell from '@/components/receiving/PicShell';
 import ReceivingList from '@/components/receiving/ReceivingList';
 import DateRangePicker from '@/components/ui/DateRangePicker';
@@ -67,13 +68,16 @@ function History() {
 
   return (
     <>
-      <div className="mb-4">
-        <h1 className="text-xl font-bold text-gray-900">Riwayat Penerimaan</h1>
-        <p className="text-sm text-gray-500 mt-0.5">{total} transaksi yang Anda catat</p>
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">Barang Masuk</h1>
+          <p className="text-sm text-gray-500 mt-0.5">{total} transaksi yang Anda catat</p>
+        </div>
+        <Link href="/receiving/new"><Button className="w-full sm:w-auto"><PackagePlus className="h-4 w-4" />Input Barang Masuk</Button></Link>
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 mb-4 grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5">
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-3 mb-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="col-span-2 sm:col-span-1 flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5">
           <Search className="h-4 w-4 text-gray-400 flex-shrink-0" />
           <input
             type="text"
@@ -84,7 +88,8 @@ function History() {
           />
           {search && <button type="button" onClick={() => setSearch('')} aria-label="Hapus pencarian"><X className="h-4 w-4 text-gray-400" /></button>}
         </div>
-        <div className="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5">
+        {/* Phone: after the date, whose calendar only fits on screen from the left */}
+        <div className="order-last sm:order-none flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5">
           <PackageOpen className="h-4 w-4 text-gray-400 flex-shrink-0" />
           <input
             type="text"
@@ -106,7 +111,7 @@ function History() {
           <button
             type="button"
             onClick={() => { setSearch(''); setItem(''); setDateFrom(''); setDateTo(''); setPage(1); }}
-            className="sm:col-span-3 justify-self-start text-sm text-red-600 hover:underline"
+            className="order-last col-span-2 sm:col-span-3 justify-self-start text-sm text-red-600 hover:underline"
           >
             Reset filter
           </button>
@@ -118,7 +123,7 @@ function History() {
       ) : error ? (
         <EmptyState icon={<PackageOpen className="h-12 w-12" />} title={error} action={<Button size="sm" variant="secondary" onClick={load}>Coba Lagi</Button>} />
       ) : rows.length === 0 ? (
-        <EmptyState icon={<PackageOpen className="h-12 w-12" />} title={hasFilters ? 'Tidak ada transaksi yang cocok.' : 'Belum ada penerimaan.'} />
+        <EmptyState icon={<PackageOpen className="h-12 w-12" />} title={hasFilters ? 'Tidak ada transaksi yang cocok.' : 'Belum ada barang masuk.'} />
       ) : (
         <>
           <ReceivingList rows={rows} hrefBase="/receiving" />

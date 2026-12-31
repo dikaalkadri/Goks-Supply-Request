@@ -113,13 +113,13 @@ function ReceivingForm({ me }: { me: PicMe }) {
         <div className="w-16 h-16 rounded-full bg-green-50 flex items-center justify-center mx-auto mb-4">
           <CheckCircle2 className="h-9 w-9 text-green-600" />
         </div>
-        <h1 className="text-xl font-bold text-gray-900">Penerimaan Tersimpan</h1>
+        <h1 className="text-xl font-bold text-gray-900">Barang Masuk Tersimpan</h1>
         <p className="text-sm text-gray-500 mt-1">Data langsung masuk ke dashboard Warehouse.</p>
         <p className="mt-4 text-xs text-gray-400">Kode transaksi</p>
         <p className="text-2xl font-bold text-primary-700 tracking-wide">{saved.receipt_code}</p>
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Link href={`/receiving/${saved.id}`}><Button fullWidth variant="secondary">Lihat Detail</Button></Link>
-          <Button fullWidth onClick={resetForm}>Input Penerimaan Lagi</Button>
+          <Button fullWidth onClick={resetForm}>Input Lagi</Button>
         </div>
       </div>
     );
@@ -128,14 +128,14 @@ function ReceivingForm({ me }: { me: PicMe }) {
   return (
     <form onSubmit={submit} className="max-w-3xl mx-auto space-y-4" noValidate>
       <div>
-        <h1 className="text-xl font-bold text-gray-900">Input Penerimaan Barang</h1>
+        <h1 className="text-xl font-bold text-gray-900">Input Barang Masuk</h1>
         <p className="text-sm text-gray-500 mt-0.5">Catat barang yang tiba di kantor. Bisa beberapa barang dalam satu transaksi.</p>
       </div>
 
       <WhenFields date={recvDate} time={recvTime} onChange={(d, t) => { setRecvDate(d); setRecvTime(t); }} picName={me.name} disabled={saving} />
 
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-gray-900 mb-3">Barang Diterima<span className="text-red-500 ml-1">*</span></h2>
+        <h2 className="text-sm font-bold text-gray-900 mb-3">Barang Masuk<span className="text-red-500 ml-1">*</span></h2>
         {itemsError ? (
           <p className="text-sm text-red-600">{itemsError}</p>
         ) : items.length === 0 ? (
@@ -172,7 +172,7 @@ function ReceivingForm({ me }: { me: PicMe }) {
         </Button>
         <Button type="submit" size="lg" loading={saving} disabled={compressing || items.length === 0}>
           {!saving && <Save className="h-4 w-4" />}
-          {saving ? progress || 'Menyimpan...' : 'Simpan Penerimaan'}
+          {saving ? progress || 'Menyimpan...' : 'Simpan Barang Masuk'}
         </Button>
       </div>
     </form>

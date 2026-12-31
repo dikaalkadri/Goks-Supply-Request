@@ -341,6 +341,8 @@ export async function getReceivingStock(
           last_received_at: recv.received_at,
           last_receipt_code: recv.receipt_code,
           last_receiving_id: recv.id,
+          stock: null,
+          reject_stock: null,
         },
       });
     } else {

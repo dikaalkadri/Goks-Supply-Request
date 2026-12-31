@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, PackagePlus, PackageMinus, Boxes, History, ChevronDown, KeyRound, LogOut, UserRound } from 'lucide-react';
+import { LayoutDashboard, PackagePlus, PackageMinus, PackageX, Boxes, ChevronDown, KeyRound, LogOut, UserRound } from 'lucide-react';
 import { cn } from '@/lib/utils/cn';
 
 const tabs = [
   { href: '/receiving', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/receiving/new', label: 'Input Penerimaan', icon: PackagePlus },
-  { href: '/receiving/out', label: 'Barang Keluar', icon: PackageMinus },
-  { href: '/receiving/stock', label: 'Stok Masuk', icon: Boxes },
-  { href: '/receiving/history', label: 'Riwayat', icon: History },
+  { href: '/receiving/history', label: 'Masuk', icon: PackagePlus },
+  { href: '/receiving/out', label: 'Keluar', icon: PackageMinus },
+  { href: '/receiving/reject', label: 'Reject', icon: PackageX },
+  { href: '/receiving/stock', label: 'Stok', icon: Boxes },
 ];
 
 export interface PicMe {
@@ -62,9 +62,10 @@ export default function PicShell({ children }: { children: (me: PicMe) => React.
     );
   }
 
-  // Longest matching tab is active (so /receiving/123 highlights nothing wrongly)
-  const active = tabs.filter((t) => pathname === t.href || (t.href !== '/receiving' && pathname.startsWith(`${t.href}/`))).pop()?.href
-    ?? (pathname === '/receiving' ? '/receiving' : null);
+  // Other /receiving pages (input form, transaction detail) belong to Masuk
+  const active = pathname === '/receiving'
+    ? '/receiving'
+    : tabs.slice(1).find((t) => pathname === t.href || pathname.startsWith(`${t.href}/`))?.href ?? '/receiving/history';
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -110,15 +111,15 @@ export default function PicShell({ children }: { children: (me: PicMe) => React.
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-5">
-        <nav aria-label="Menu penerimaan" className="grid grid-cols-3 lg:grid-cols-5 gap-2 mb-5">
+        <nav aria-label="Menu penerimaan" className="grid grid-cols-5 gap-1 mb-5 bg-white rounded-2xl border border-gray-100 shadow-sm p-1">
           {tabs.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
               aria-current={active === href ? 'page' : undefined}
               className={cn(
-                'flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl border px-2 py-2.5 text-xs sm:text-sm font-semibold transition-colors text-center',
-                active === href ? 'bg-primary-600 border-primary-600 text-white shadow-md shadow-primary-200' : 'bg-white border-gray-100 text-gray-700 hover:border-primary-200'
+                'flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 rounded-xl px-1 py-2.5 text-[11px] sm:text-sm font-semibold transition-colors text-center',
+                active === href ? 'bg-primary-600 text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50 hover:text-primary-700'
               )}
             >
               <Icon className="h-4 w-4" />
