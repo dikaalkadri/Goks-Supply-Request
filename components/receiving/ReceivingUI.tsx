@@ -227,9 +227,10 @@ export function LineEditor({
                       'w-20 h-20 rounded-xl border-2 border-dashed border-gray-200 bg-white flex flex-col items-center justify-center gap-1 cursor-pointer hover:border-primary-400 hover:bg-primary-50',
                       (compressingKey !== null || disabled) && 'opacity-60 pointer-events-none'
                     )}>
-                      <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addPhotos(l.key, e.target.files); e.target.value = ''; }} />
+                      {/* capture: phones open the camera, not the gallery (`multiple` would bring the gallery back) */}
+                      <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { addPhotos(l.key, e.target.files); e.target.value = ''; }} />
                       {compressingKey === l.key ? <Loader2 className="h-5 w-5 text-primary-500 animate-spin" /> : <Camera className="h-5 w-5 text-primary-600" />}
-                      <span className="text-[10px] text-gray-500 font-medium">{compressingKey === l.key ? 'Memproses' : 'Tambah Foto'}</span>
+                      <span className="text-[10px] text-gray-500 font-medium">{compressingKey === l.key ? 'Memproses' : 'Ambil Foto'}</span>
                     </label>
                   )}
                 </div>
